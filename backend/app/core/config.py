@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "Dellivery NDR Rescue"
     app_env: str = "development"
     debug: bool = False
+    tms_mock_url: str = "http://127.0.0.1:8001"
 
     database_url: str
 
