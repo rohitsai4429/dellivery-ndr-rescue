@@ -1,8 +1,9 @@
-from pathlib import Path
+import re
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
@@ -10,13 +11,16 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     app_name: str = "Dellivery NDR Rescue"
     app_env: str = "development"
+    app_version: str = "1.0.0"
     debug: bool = False
     tms_mock_url: str = "http://127.0.0.1:8001"
 
     database_url: str
+    database_url_unpooled: str = ""
 
     google_api_key: str = ""
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.5-flash-lite"
+    enable_live_llm_in_chat: bool = True
 
     tms_base_url: str
     tms_api_key: str = ""
@@ -24,17 +28,67 @@ class Settings(BaseSettings):
     tms_rate_limit: int = 30
     tms_max_retries: int = 3
     tms_timeout_seconds: int = 15
+    tms_webhook_public_base_url: str = ""
 
     supported_languages: str = "en,hi,hinglish,ta"
     reminder_interval_minutes: int = 30
+    reminder_poll_seconds: int = 5
 
     enable_eval_endpoints: bool = False
+    enable_demo_mode: bool = True
+    demo_tms_api_key: str = ""
+
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    session_secret: str = ""
+    session_ttl_hours: int = 12
+    session_cookie_secure: bool = False
+
+    operations_tenant_keys: dict[str, str] = {}
+    customer_test_accounts: dict[str, dict] = {}
+    evaluation_credential_encryption_key: str = ""
+    evaluation_credential_encryption_keys: list[str] = []
+    tenant_fingerprint_key: str = ""
+
+    # Configurable cost assumptions (INR) for analytics
+    cost_rto_low_inr: float = 150.0
+    cost_rto_high_inr: float = 200.0
+    cost_llm_input_per_1m_inr: float = 8.5
+    cost_llm_output_per_1m_inr: float = 34.0
+    cost_whatsapp_message_inr: float = 0.85
+    cost_voice_call_inr: float = 2.5
+
+    # Voice adapter (Bonus)
+    voice_provider: str = "simulated"
+
+    @property
+    def migration_database_url(self) -> str:
+        return self.database_url_unpooled or self.database_url
 
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("operations_tenant_keys")
+    @classmethod
+    def validate_operations_tenant_keys(cls, values: dict[str, str]) -> dict[str, str]:
+        if any(
+            not re.fullmatch(r"[a-f0-9]{64}", tenant_id)
+            or len(key) < 32
+            or not key.isascii()
+            for tenant_id, key in values.items()
+        ):
+            raise ValueError(
+                "Operations tenant IDs must be fingerprints and keys must be "
+                "at least 32 ASCII characters"
+            )
+        if len(set(values.values())) != len(values):
+            raise ValueError("Operations keys must be unique per tenant")
+        return values
 
 
 @lru_cache

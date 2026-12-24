@@ -15,18 +15,13 @@ class RateLimiter:
             async with self.lock:
                 now = time.monotonic()
 
-                while (
-                    self.requests
-                    and now - self.requests[0] >= self.window
-                ):
+                while self.requests and now - self.requests[0] >= self.window:
                     self.requests.popleft()
 
                 if len(self.requests) < self.limit:
                     self.requests.append(now)
                     return
 
-                wait_time = self.window - (
-                    now - self.requests[0]
-                )
+                wait_time = self.window - (now - self.requests[0])
 
             await asyncio.sleep(max(wait_time, 0.01))

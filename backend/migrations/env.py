@@ -1,13 +1,14 @@
 import asyncio
 from logging.config import fileConfig
-from app.core.config import settings
-from app.core.database import Base
-import app.models.entities
+
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from alembic import context
+import app.models.entities  # noqa: F401
+from app.core.config import settings
+from app.core.database import Base, database_url_options
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -24,9 +25,12 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
 
+database_url, database_connect_args = database_url_options(
+    settings.migration_database_url
+)
 config.set_main_option(
     "sqlalchemy.url",
-    settings.database_url.replace("%", "%%")
+    database_url.render_as_string(hide_password=False).replace("%", "%%")
 )
 
 # other values from the config, defined by the needs of env.py,
@@ -75,6 +79,7 @@ async def run_async_migrations() -> None:
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
+        connect_args=database_connect_args,
         poolclass=pool.NullPool,
     )
 
