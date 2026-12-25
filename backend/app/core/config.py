@@ -2,7 +2,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -19,8 +19,33 @@ class Settings(BaseSettings):
     database_url_unpooled: str = ""
 
     google_api_key: str = ""
+    google_client_id: str = ""
+    otp_hmac_secret: SecretStr = SecretStr("")
+    otp_mailer_url: str = ""
+    otp_mailer_secret: SecretStr = SecretStr("")
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = ""
+    smtp_from_name: str = "Dellivery NDR Rescue AI"
+    smtp_use_tls: bool = True
+    groq_api_key: str = ""
     llm_model: str = "gemini-3.5-flash-lite"
+    gemini_model: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    llm_primary_provider: str = "gemini"
+    llm_fallback_provider: str = "groq"
+    llm_timeout_seconds: float = 15.0
+    llm_max_retries: int = 2
+    llm_cooldown_seconds: float = 60.0
+    enable_deterministic_fallback: bool = True
     enable_live_llm_in_chat: bool = True
+
+    @property
+    def effective_gemini_model(self) -> str:
+        return self.gemini_model.strip() or self.llm_model
 
     tms_base_url: str
     tms_api_key: str = ""
@@ -47,7 +72,6 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
 
     operations_tenant_keys: dict[str, str] = {}
-    customer_test_accounts: dict[str, dict] = {}
     evaluation_credential_encryption_key: str = ""
     evaluation_credential_encryption_keys: list[str] = []
     tenant_fingerprint_key: str = ""
@@ -57,6 +81,8 @@ class Settings(BaseSettings):
     cost_rto_high_inr: float = 200.0
     cost_llm_input_per_1m_inr: float = 8.5
     cost_llm_output_per_1m_inr: float = 34.0
+    cost_groq_input_per_1m_inr: float = 13.0
+    cost_groq_output_per_1m_inr: float = 51.0
     cost_whatsapp_message_inr: float = 0.85
     cost_voice_call_inr: float = 2.5
 

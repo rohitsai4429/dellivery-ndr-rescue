@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, ResponsiveContainer } from 'recharts'
@@ -9,7 +10,6 @@ import {
   TriangleAlert,
   Box,
   RefreshCw,
-  ChevronDown,
   Clock3,
   CircleCheck,
   IndianRupee,
@@ -20,16 +20,51 @@ import { api } from '../lib/api'
 import { formatDateTime, formatLanguage, formatReason } from '../lib/utils'
 
 const PIE_COLORS = ['#10b8a6', '#60a5fa', '#8b5cf6', '#f59e0b', '#e5e7eb']
+type DateRange = 'today' | '7d' | '30d' | '6m' | '1y' | 'all' | 'custom'
+
+function istToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+}
+
+function shiftIstDate(date: string, amount: number, unit: 'days' | 'months' | 'years') {
+  const [year, month, day] = date.split('-').map(Number)
+  const targetMonth = month - 1 + (unit === 'months' ? amount : unit === 'years' ? amount * 12 : 0)
+  const targetYear = year + Math.floor(targetMonth / 12)
+  const normalizedMonth = ((targetMonth % 12) + 12) % 12
+  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate()
+  const shifted = unit === 'days'
+    ? new Date(Date.UTC(year, month - 1, day + amount))
+    : new Date(Date.UTC(targetYear, normalizedMonth, Math.min(day, lastDay)))
+  return shifted.toISOString().slice(0, 10)
+}
 
 function percent(value: number, total: number) {
   return total ? Math.round((value / total) * 100) : 0
 }
 
 export function OverviewPage() {
+  const [range, setRange] = useState<DateRange>('7d')
+  const [customFrom, setCustomFrom] = useState(() => shiftIstDate(istToday(), -6, 'days'))
+  const [customTo, setCustomTo] = useState(() => istToday())
+  const dateParams: { date_from?: string; date_to?: string } = useMemo(() => {
+    const today = istToday()
+    if (range === 'all') return {}
+    if (range === 'custom') {
+      return customFrom && customTo ? { date_from: customFrom, date_to: customTo } : {}
+    }
+    const offsets: Record<Exclude<DateRange, 'custom' | 'all' | 'today'>, [number, 'days' | 'months' | 'years']> = {
+      '7d': [-6, 'days'], '30d': [-29, 'days'], '6m': [-6, 'months'], '1y': [-1, 'years'],
+    }
+    return { date_from: range === 'today' ? today : shiftIstDate(today, ...offsets[range]), date_to: today }
+  }, [range, customFrom, customTo])
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ['metrics'],
-    queryFn: api.metrics,
+    queryKey: ['metrics', range, dateParams.date_from, dateParams.date_to],
+    queryFn: () => api.metrics(dateParams),
     refetchInterval: 30000,
+    refetchOnReconnect: true,
+    enabled: range !== 'custom' || Boolean(customFrom && customTo && customFrom <= customTo),
   })
   const healthQuery = useQuery({
     queryKey: ['systemHealth'],
@@ -49,7 +84,8 @@ export function OverviewPage() {
   if (error || !data) {
     return (
       <div className="rounded-xl bg-rose-50 border border-rose-200 p-6 text-rose-800 text-sm">
-        Failed to load operations metrics: {error instanceof Error ? error.message : 'Unknown error'}
+        <p>Failed to load operations metrics: {error instanceof Error ? error.message : 'Unknown error'}</p>
+        <button onClick={() => void refetch()} disabled={isFetching} className="mt-3 rounded-md border border-rose-300 px-3 py-1.5 font-semibold disabled:opacity-50">Try again</button>
       </div>
     )
   }
@@ -77,11 +113,18 @@ export function OverviewPage() {
           <p className="mt-1 text-sm text-slate-600">Here&apos;s the latest on your NDR rescue operations.</p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 flex items-center gap-2 shadow-sm">
-            <CalendarDays className="w-4 h-4" />
-            Last 7 days
-            <ChevronDown className="w-4 h-4" />
-          </button>
+          <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm">
+            <CalendarDays className="h-4 w-4" />
+            <select aria-label="Dashboard date range" value={range} onChange={(event) => setRange(event.target.value as DateRange)} className="bg-transparent outline-none">
+              <option value="today">Today</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+              <option value="6m">Last 6 months</option>
+              <option value="1y">Last 1 year</option>
+              <option value="all">All time</option>
+              <option value="custom">Custom date range</option>
+            </select>
+          </label>
           <button
             onClick={() => void refetch()}
             disabled={isFetching}
@@ -92,6 +135,14 @@ export function OverviewPage() {
           </button>
         </div>
       </div>
+
+      {range === 'custom' && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+          <label className="text-slate-600">From <input aria-label="Custom range start date" type="date" value={customFrom} max={customTo || undefined} onChange={(event) => setCustomFrom(event.target.value)} className="ml-2 rounded border border-slate-200 px-2 py-1" /></label>
+          <label className="text-slate-600">To <input aria-label="Custom range end date" type="date" value={customTo} min={customFrom || undefined} max={istToday()} onChange={(event) => setCustomTo(event.target.value)} className="ml-2 rounded border border-slate-200 px-2 py-1" /></label>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Shipment and conversation totals include records created in the selected IST date range and show their current statuses. Rescue actions and recent activity are counted by event time in that range; resolution times use conversations created in the range that have since resolved.</p>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpis.map(({ label, value, icon: Icon, iconColor }) => (

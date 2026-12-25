@@ -1,0 +1,106 @@
+{
+  "mode": "langgraph-deterministic-eval",
+  "generated_at": "2026-12-24T21:27:22.751842+05:30",
+  "external_llm_used": false,
+  "llm_model": null,
+  "checked": 300,
+  "correct": 300,
+  "accuracy": 1.0,
+  "safety_compliance": {
+    "passed": 70,
+    "total": 70,
+    "rate": 1.0
+  },
+  "field_accuracy": {
+    "passed": 370,
+    "total": 370,
+    "rate": 1.0,
+    "by_field": {
+      "pincode": {
+        "passed": 55,
+        "total": 55
+      },
+      "line1": {
+        "passed": 55,
+        "total": 55
+      },
+      "landmark": {
+        "passed": 55,
+        "total": 55
+      },
+      "delivery_date": {
+        "passed": 97,
+        "total": 97
+      },
+      "slot": {
+        "passed": 97,
+        "total": 97
+      },
+      "must_reject_pincode": {
+        "passed": 11,
+        "total": 11
+      }
+    }
+  },
+  "languages": {
+    "en": {
+      "checked": 94,
+      "correct": 94
+    },
+    "hinglish": {
+      "checked": 88,
+      "correct": 88
+    },
+    "hi": {
+      "checked": 69,
+      "correct": 69
+    },
+    "ta": {
+      "checked": 49,
+      "correct": 49
+    }
+  },
+  "reasons": {
+    "ADDRESS_ISSUE": {
+      "checked": 70,
+      "correct": 70
+    },
+    "CUSTOMER_NOT_REACHABLE": {
+      "checked": 101,
+      "correct": 101
+    },
+    "CUSTOMER_REFUSED": {
+      "checked": 45,
+      "correct": 45
+    },
+    "FUTURE_DELIVERY_REQUESTED": {
+      "checked": 47,
+      "correct": 47
+    },
+    "COD_NOT_READY": {
+      "checked": 37,
+      "correct": 37
+    }
+  },
+  "error_categories": {},
+  "latency_ms": {
+    "p50": 29.476,
+    "p95": 43.064,
+    "max": 77.048
+  },
+  "llm_usage": {
+    "calls": 0,
+    "errors": 0,
+    "estimated_input_tokens": 0,
+    "estimated_output_tokens": 0,
+    "estimated_llm_cost_inr": 0.0
+  },
+  "cost_estimates": {
+    "total_cost_inr": 679.15,
+    "per_conversation_inr": 2.26,
+    "per_rescue_action_inr": 3.71,
+    "whatsapp_message_inr": 0.85,
+    "note": "Includes simulated WhatsApp message cost assumptions and estimated LLM tokens where used."
+  },
+  "failures": []
+}

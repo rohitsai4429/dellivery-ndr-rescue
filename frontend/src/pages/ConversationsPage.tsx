@@ -41,15 +41,34 @@ export function ConversationsPage() {
         status: statusFilter || undefined,
         language: languageFilter || undefined,
       }),
-    refetchInterval: 15000,
+    refetchInterval: 2000,
+    refetchIntervalInBackground: true,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   })
 
   const detailQuery = useQuery({
     queryKey: ['conversationDetail', selectedId],
     queryFn: () => api.conversationDetail(selectedId!),
     enabled: Boolean(selectedId),
-    refetchInterval: 5000,
+    refetchInterval: 1000,
+    refetchIntervalInBackground: true,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   })
+  useEffect(() => {
+    const recover = () => {
+      if (document.visibilityState !== 'visible') return
+      void listQuery.refetch()
+      if (selectedId) void detailQuery.refetch()
+    }
+    window.addEventListener('online', recover)
+    document.addEventListener('visibilitychange', recover)
+    return () => {
+      window.removeEventListener('online', recover)
+      document.removeEventListener('visibilitychange', recover)
+    }
+  }, [detailQuery.refetch, listQuery.refetch, selectedId])
 
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: ['conversations'] })

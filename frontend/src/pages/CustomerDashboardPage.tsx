@@ -9,7 +9,25 @@ import { StatusBadge } from '../components/StatusBadge'
 export function CustomerDashboardPage() {
   const { customerLogout, customerName } = useAuth()
   const navigate = useNavigate()
-  const query = useQuery({ queryKey: ['customerShipments'], queryFn: api.customerShipments, refetchInterval: 15000 })
+  const query = useQuery({
+    queryKey: ['customerShipments'],
+    queryFn: api.customerShipments,
+    refetchInterval: 2000,
+    refetchIntervalInBackground: true,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
+  })
+  useEffect(() => {
+    const recover = () => {
+      if (document.visibilityState === 'visible') void query.refetch()
+    }
+    window.addEventListener('online', recover)
+    document.addEventListener('visibilitychange', recover)
+    return () => {
+      window.removeEventListener('online', recover)
+      document.removeEventListener('visibilitychange', recover)
+    }
+  }, [query.refetch])
   const logout = async () => {
     await customerLogout()
     navigate('/')
@@ -60,23 +78,57 @@ export function CustomerChatPage() {
   const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
-  const [localMessages, setLocalMessages] = useState<{ id?: string; sender: string; text: string; created_at: string }[]>([])
+  const [sendError, setSendError] = useState('')
+  const [pendingMessage, setPendingMessage] = useState<{ id: string; sender: string; text: string; created_at: string } | null>(null)
   const query = useQuery({
     queryKey: ['customerConversation', conversationId],
     queryFn: () => api.customerConversation(conversationId!),
     enabled: Boolean(conversationId),
-    refetchInterval: 3000,
+    refetchInterval: 1000,
+    refetchIntervalInBackground: true,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   })
   useEffect(() => {
-    if (query.data) setLocalMessages(query.data.messages)
-  }, [query.data])
+    const recover = () => {
+      if (document.visibilityState === 'visible') void query.refetch()
+    }
+    window.addEventListener('online', recover)
+    document.addEventListener('visibilitychange', recover)
+    return () => {
+      window.removeEventListener('online', recover)
+      document.removeEventListener('visibilitychange', recover)
+    }
+  }, [query.refetch])
+  const persistedMessages = query.data?.messages || []
+  const messages = pendingMessage && !persistedMessages.some(
+    (message) => message.sender === 'customer' && message.text === pendingMessage.text,
+  )
+    ? [...persistedMessages, pendingMessage]
+    : persistedMessages
   const send = async () => {
-    if (!conversationId || !input.trim()) return
+    if (!conversationId || !input.trim() || sending) return
     const text = input.trim()
     setSending(true)
-    setLocalMessages((current) => [...current, { sender: 'customer', text, created_at: new Date().toISOString() }])
+    setSendError('')
+    setPendingMessage({ id: `pending-${crypto.randomUUID()}`, sender: 'customer', text, created_at: new Date().toISOString() })
     setInput('')
-    try { await api.customerSend(conversationId, text); await query.refetch() } finally { setSending(false) }
+    try {
+      await api.customerSend(conversationId, text)
+      await query.refetch()
+    } catch {
+      const latest = await query.refetch()
+      const wasPersisted = latest.data?.messages.some(
+        (message) => message.sender === 'customer' && message.text === text,
+      )
+      if (!wasPersisted) {
+        setSendError('Message could not be confirmed. Reconnecting to the saved conversation...')
+        setInput(text)
+        setPendingMessage(null)
+      }
+    } finally {
+      setSending(false)
+    }
   }
   return (
     <main className="min-h-screen bg-slate-100 flex flex-col">
@@ -87,12 +139,13 @@ export function CustomerChatPage() {
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col p-4">
         {query.error && <div className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">This conversation is not authorized for your account.</div>}
         <div className="flex-1 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4">
-          {localMessages.map((message, index) => (
+          {messages.map((message, index) => (
             <div key={message.id || index} className={`flex ${message.sender === 'customer' ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[82%] rounded-2xl px-4 py-2 text-sm ${message.sender === 'customer' ? 'bg-teal-700 text-white' : 'border border-slate-200 bg-slate-50 text-slate-900'}`}>{message.text}</div>
             </div>
           ))}
         </div>
+        {sendError && <p role="status" className="mt-2 text-sm text-rose-700">{sendError}</p>}
         <div className="mt-3 flex gap-2">
           <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send() }} placeholder="Type a message" className="flex-1 rounded-lg border border-slate-300 px-3.5 py-3" />
           <button onClick={() => void send()} disabled={sending || !input.trim()} className="rounded-lg bg-teal-700 px-5 py-3 font-semibold text-white disabled:opacity-60">Send</button>

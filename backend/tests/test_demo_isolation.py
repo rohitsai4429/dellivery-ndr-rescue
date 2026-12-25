@@ -1,0 +1,33 @@
+import pytest
+from fastapi import HTTPException
+
+from app.core.config import settings
+from app.core.credentials import tenant_fingerprint
+from app.main import require_demo
+
+
+def test_public_demo_is_blocked_when_it_shares_an_operations_tenant(monkeypatch):
+    demo_key = "isolated-demo-test-key"
+    monkeypatch.setattr(settings, "enable_demo_mode", True)
+    monkeypatch.setattr(settings, "tms_use_mock", True)
+    monkeypatch.setattr(settings, "demo_tms_api_key", demo_key)
+    monkeypatch.setattr(
+        settings,
+        "operations_tenant_keys",
+        {tenant_fingerprint(demo_key): "operations-test-key"},
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        require_demo()
+
+    assert exc_info.value.status_code == 404
+
+
+def test_public_demo_is_blocked_when_official_tms_is_selected(monkeypatch):
+    monkeypatch.setattr(settings, "enable_demo_mode", True)
+    monkeypatch.setattr(settings, "tms_use_mock", False)
+
+    with pytest.raises(HTTPException) as exc_info:
+        require_demo()
+
+    assert exc_info.value.status_code == 404

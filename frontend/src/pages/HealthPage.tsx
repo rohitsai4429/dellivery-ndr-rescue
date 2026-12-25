@@ -66,13 +66,42 @@ export function HealthPage() {
       detail: h.official_sandbox_note,
     },
     {
-      title: 'AI Provider (Gemini)',
+      title: 'Primary AI (Gemini)',
       icon: Sparkles,
-      status: h.llm_status,
-      detail: `${h.llm_model} · Configured: ${h.llm_configured ? 'Yes' : 'No'}${
-        h.llm_last_error ? ` · Last error: ${h.llm_last_error}` : ''
-      }`,
+      status: h.llm_multi_provider?.providers?.gemini?.status ?? h.llm_status,
+      detail: (() => {
+        const g = h.llm_multi_provider?.providers?.gemini
+        if (!g) {
+          return `${h.llm_model} · Configured: ${h.llm_configured ? 'Yes' : 'No'}${
+            h.llm_last_error ? ` · Last error: ${h.llm_last_error}` : ''
+          }`
+        }
+        return `${g.model} · Mode: ${h.llm_multi_provider?.active_mode ?? 'deterministic'} · OK: ${
+          g.success_count
+        } · Fail: ${g.failure_count} · Circuit: ${g.circuit_state}${
+          g.last_latency_ms != null ? ` · ${g.last_latency_ms} ms` : ''
+        }${g.last_error ? ` · Error: ${g.last_error}` : ''}`
+      })(),
     },
+    ...(h.llm_multi_provider?.providers?.groq
+      ? [
+          {
+            title: 'Fallback AI (Groq)',
+            icon: Sparkles,
+            status: h.llm_multi_provider.providers.groq.status,
+            detail: (() => {
+              const q = h.llm_multi_provider.providers.groq
+              return `${q.model} · Configured: ${q.configured ? 'Yes' : 'No'} · OK: ${
+                q.success_count
+              } · Fail: ${q.failure_count} · Fallbacks: ${q.fallback_in_count} · Circuit: ${
+                q.circuit_state
+              }${q.last_latency_ms != null ? ` · ${q.last_latency_ms} ms` : ''}${
+                q.last_error ? ` · Error: ${q.last_error}` : ''
+              }`
+            })(),
+          },
+        ]
+      : []),
     {
       title: 'Encryption & Keyring',
       icon: ShieldCheck,

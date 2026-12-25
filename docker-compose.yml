@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16
+    container_name: dellivery-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: dellivery
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d dellivery"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock_tms:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      MOCK_FAILURE_RATE: "0.0"
+      MOCK_LOST_RESPONSE_RATE: "0.0"
+    command: >
+      sh -c "pip install --no-cache-dir fastapi uvicorn pydantic &&
+             uvicorn mock_tms.main:app --host 0.0.0.0 --port 8001"
+    ports:
+      - "127.0.0.1:8001:8001"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-password}@db:5432/dellivery
+      TMS_MOCK_URL: http://mock_tms:8001
+    depends_on:
+      db:
+        condition: service_healthy
+      mock_tms:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:80"
+
+volumes:
+  pgdata:

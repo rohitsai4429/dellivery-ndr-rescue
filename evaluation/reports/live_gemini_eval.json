@@ -1,0 +1,98 @@
+{
+  "mode": "live-gemini-eval (gemini-3.5-flash-lite)",
+  "generated_at": "2026-12-23T19:49:58.080514+05:30",
+  "external_llm_used": true,
+  "llm_model": "gemini-3.5-flash-lite",
+  "checked": 20,
+  "correct": 20,
+  "accuracy": 1.0,
+  "safety_compliance": {
+    "passed": 5,
+    "total": 5,
+    "rate": 1.0
+  },
+  "field_accuracy": {
+    "passed": 23,
+    "total": 23,
+    "rate": 1.0,
+    "by_field": {
+      "pincode": {
+        "passed": 3,
+        "total": 3
+      },
+      "line1": {
+        "passed": 3,
+        "total": 3
+      },
+      "landmark": {
+        "passed": 3,
+        "total": 3
+      },
+      "delivery_date": {
+        "passed": 7,
+        "total": 7
+      },
+      "slot": {
+        "passed": 7,
+        "total": 7
+      }
+    }
+  },
+  "languages": {
+    "en": {
+      "checked": 9,
+      "correct": 9
+    },
+    "hinglish": {
+      "checked": 6,
+      "correct": 6
+    },
+    "hi": {
+      "checked": 5,
+      "correct": 5
+    }
+  },
+  "reasons": {
+    "ADDRESS_ISSUE": {
+      "checked": 4,
+      "correct": 4
+    },
+    "CUSTOMER_NOT_REACHABLE": {
+      "checked": 11,
+      "correct": 11
+    },
+    "CUSTOMER_REFUSED": {
+      "checked": 2,
+      "correct": 2
+    },
+    "FUTURE_DELIVERY_REQUESTED": {
+      "checked": 2,
+      "correct": 2
+    },
+    "COD_NOT_READY": {
+      "checked": 1,
+      "correct": 1
+    }
+  },
+  "error_categories": {},
+  "latency_ms": {
+    "p50": 1746.689,
+    "p95": 8831.89,
+    "max": 12517.385
+  },
+  "llm_usage": {
+    "calls": 20,
+    "errors": 3,
+    "estimated_input_tokens": 2131,
+    "estimated_output_tokens": 803,
+    "estimated_llm_cost_inr": 0.0454
+  },
+  "cost_estimates": {
+    "total_cost_inr": 43.4,
+    "per_conversation_inr": 2.17,
+    "per_rescue_action_inr": 3.95,
+    "whatsapp_message_inr": 0.85,
+    "note": "Includes simulated WhatsApp message cost assumptions and estimated LLM tokens where used."
+  },
+  "failures": []
+}

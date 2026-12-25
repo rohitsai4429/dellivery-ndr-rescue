@@ -233,3 +233,5 @@ dist/
 *.log
 datasets/*
 !datasets/.gitkeep
+.official-tms-verification-state.json
+.neon

@@ -3,9 +3,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[2])
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mock_tms.store import TMSStore
 
@@ -30,13 +28,9 @@ def test_duplicate_write_is_prevented(store):
         "slot": "morning",
     }
 
-    first = store.execute_action(
-        "TEST001", "reschedule", payload, "same-key"
-    )
+    first = store.execute_action("TEST001", "reschedule", payload, "same-key")
 
-    second = store.execute_action(
-        "TEST001", "reschedule", payload, "same-key"
-    )
+    second = store.execute_action("TEST001", "reschedule", payload, "same-key")
 
     assert first == second
     assert len(store.get_timeline("TEST001")) == 1

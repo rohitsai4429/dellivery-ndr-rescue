@@ -3,6 +3,8 @@ from sqlalchemy import text
 
 from app.core.database import engine
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.asyncio
 async def test_database_connection():

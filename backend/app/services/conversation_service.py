@@ -425,10 +425,10 @@ class ConversationService:
             if (
                 state.get("intent") == "unknown"
                 and settings.enable_live_llm_in_chat
-                and settings.google_api_key
+                and llm_service.has_any_configured_provider()
             ):
                 try:
-                    llm_result = await llm_service.extract_intent(
+                    outcome = await llm_service.extract_intent_with_metadata(
                         masked_message=state.get("masked_message", safety.masked_text),
                         safe_context={
                             "ndr_reason": state.get("ndr_reason"),
@@ -436,10 +436,14 @@ class ConversationService:
                             "pending_action": state.get("pending_action"),
                         },
                     )
+                    llm_result = outcome.result
                     llm_health["last_status"] = "healthy"
                     llm_health["last_checked_at"] = now.isoformat()
                     llm_health["last_error"] = None
                     state["used_llm"] = True
+                    state["llm_provider"] = outcome.provider
+                    state["llm_fallback_used"] = outcome.fallback_used
+                    state["llm_latency_ms"] = outcome.latency_ms
                     if llm_result.language.value in state.get(
                         "supported_languages", DEFAULT_LANGUAGES
                     ):
@@ -458,8 +462,9 @@ class ConversationService:
                     llm_health["last_checked_at"] = now.isoformat()
                     llm_health["last_error"] = type(exc).__name__
                     state["llm_fallback"] = True
+                    state["llm_provider"] = "deterministic"
                     logger.warning(
-                        "Gemini intent extraction unavailable; using deterministic fallback (%s)",
+                        "All LLM providers unavailable; using deterministic fallback (%s)",
                         type(exc).__name__,
                     )
 

@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 import secrets
-import hmac
+import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -36,19 +36,22 @@ from app.core.credentials import (
     encrypt_credential,
     tenant_fingerprint,
 )
+from app.core.customer_auth import hash_customer_password, verify_customer_password
 from app.core.database import AsyncSessionLocal, engine, get_db
 from app.core.session import (
-    SESSION_COOKIE_NAME,
     CUSTOMER_SESSION_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
     create_session_token,
-    verify_session_token,
     verify_customer_session_token,
+    verify_session_token,
 )
 from app.integrations.tms_client import TMSClient, TMSContractError
 from app.models.entities import (
     Brand,
     Conversation,
     Customer,
+    CustomerIdentity,
+    CustomerOtpChallenge,
     Message,
     Reminder,
     Shipment,
@@ -69,6 +72,13 @@ from app.services.conversation_service import (
     recover_stale_work,
     reminder_scheduler,
     scheduler_health,
+)
+from app.services.customer_otp import (
+    OtpDeliveryFailure,
+    OtpRateLimited,
+    OtpUnavailable,
+    issue_customer_otp,
+    verify_customer_otp,
 )
 from app.services.voice_adapter import voice_adapter
 
@@ -118,6 +128,44 @@ class LoginRequest(BaseModel):
 class CustomerLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=8, max_length=200)
+
+
+class CustomerRegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+    name: str = Field(min_length=1, max_length=150)
+
+
+class CustomerGoogleRequest(BaseModel):
+    credential: str = Field(min_length=1, max_length=8192)
+    confirm_account_link: bool = False
+
+
+class CustomerOtpRequest(BaseModel):
+    challenge_id: str = Field(min_length=36, max_length=36)
+    code: str = Field(pattern=r"^\d{6}$")
+    purpose: str = Field(pattern=r"^(verify|login)$")
+
+
+class CustomerResetRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+
+
+class CustomerResetConfirmRequest(BaseModel):
+    challenge_id: str = Field(min_length=36, max_length=36)
+    code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=8, max_length=200)
+
+
+class CustomerAssignmentRequest(BaseModel):
+    customer_id: str = Field(min_length=36, max_length=36)
+    ownership_basis: str = Field(pattern=r"^(verified_email|verified_phone|order_reference|synthetic_demo)$")
+    ownership_confirmed: bool
+
+
+class CustomerTenantAssociationRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    ownership_confirmed: bool
 
 
 class EvalStartRequest(BaseModel):
@@ -193,8 +241,11 @@ def require_eval() -> None:
 
 
 def require_demo() -> None:
-    if not settings.enable_demo_mode:
+    if not settings.enable_demo_mode or not settings.tms_use_mock:
         raise HTTPException(status_code=404, detail="Demo mode is disabled")
+    demo_tenant = tenant_fingerprint(_get_demo_tms_key())
+    if demo_tenant in settings.operations_tenant_keys:
+        raise HTTPException(status_code=404, detail="Demo tenant is not isolated")
 
 
 def _match_operations_key(raw_key: str) -> str | None:
@@ -253,6 +304,365 @@ async def _tenant_tms_credential(db, tenant_id: str) -> str:
             detail="Stored TMS credential does not belong to this tenant",
         )
     return credential
+
+
+def _record_assignment_event(
+    db,
+    shipment: Shipment,
+    *,
+    tenant_id: str,
+    previous_customer_id: str | None,
+    customer_id: str,
+    ownership_basis: str,
+    synthetic: bool = False,
+) -> None:
+    db.add(
+        TimelineEvent(
+            shipment_id=shipment.id,
+            event_type="CUSTOMER_ASSIGNMENT_CHANGED",
+            description=(
+                "Synthetic shipment created and assigned"
+                if synthetic
+                else "Shipment customer assignment changed by operations"
+            ),
+            details={
+                "tenant_id": tenant_id,
+                "previous_customer_id": previous_customer_id,
+                "customer_id": customer_id,
+                "ownership_basis": ownership_basis,
+                "ownership_confirmed": True,
+                "synthetic": synthetic,
+            },
+        )
+    )
+
+
+@app.get("/api/operations/customers")
+async def operations_customers(
+    search: str = Query(default="", max_length=150),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=25, ge=1, le=100),
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    query = select(Customer).where(Customer.tenant_id == tenant_id)
+    normalized_search = search.strip()
+    if normalized_search:
+        query = query.where(
+            Customer.name.ilike(f"%{normalized_search}%")
+            | Customer.email.ilike(f"%{normalized_search}%")
+        )
+    total = await db.scalar(select(func.count()).select_from(query.subquery()))
+    customers = (await db.execute(
+        query.order_by(asc(Customer.name), asc(Customer.id))
+        .offset((page - 1) * limit)
+        .limit(limit)
+    )).scalars().all()
+    items = []
+    for customer in customers:
+        assigned_count = await db.scalar(
+            select(func.count(Shipment.id)).where(
+                Shipment.tenant_id == tenant_id,
+                Shipment.customer_id == customer.id,
+            )
+        )
+        active_conversation_count = await db.scalar(
+            select(func.count(Conversation.id))
+            .join(Shipment, Shipment.id == Conversation.shipment_id)
+            .where(
+                Shipment.tenant_id == tenant_id,
+                Shipment.customer_id == customer.id,
+                Conversation.status.in_(("active", "escalated")),
+            )
+        )
+        verified = customer.email_verified_at is not None
+        items.append(
+            {
+                "id": customer.id,
+                "name": customer.name,
+                "email": customer.email,
+                "email_verified": verified,
+                "verified_at": customer.email_verified_at.isoformat() if verified else None,
+                "created_at": customer.created_at.isoformat(),
+                "assigned_shipment_count": int(assigned_count or 0),
+                "active_conversation_count": int(active_conversation_count or 0),
+                "account_status": "active" if verified else "pending_verification",
+            }
+        )
+    return {"items": items, "page": page, "limit": limit, "total": int(total or 0)}
+
+
+@app.post("/api/operations/customers/associate")
+async def operations_associate_customer(
+    request: CustomerTenantAssociationRequest,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    if not request.ownership_confirmed:
+        raise HTTPException(400, "Confirm the verified customer email before association")
+    customer = await db.scalar(
+        select(Customer)
+        .where(
+            func.lower(Customer.email) == request.email.strip().lower(),
+            Customer.email_verified_at.is_not(None),
+            Customer.tenant_id.in_(("", "unassigned")),
+        )
+        .with_for_update()
+    )
+    if customer is None:
+        raise HTTPException(404, "No verified unassociated account matched that email")
+    customer.tenant_id = tenant_id
+    await db.commit()
+    return {"associated": True}
+
+
+@app.get("/api/operations/customers/{customer_id}/shipments")
+async def operations_customer_shipments(
+    customer_id: str,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    customer = await db.scalar(
+        select(Customer).where(
+            Customer.id == customer_id,
+            Customer.tenant_id == tenant_id,
+            Customer.email_verified_at.is_not(None),
+        )
+    )
+    if customer is None:
+        raise HTTPException(404, "Customer not found")
+    shipments = (
+        await db.execute(
+            select(Shipment)
+            .where(
+                Shipment.tenant_id == tenant_id,
+                Shipment.customer_id == customer.id,
+            )
+            .order_by(desc(Shipment.created_at))
+        )
+    ).scalars().all()
+    items = []
+    for shipment in shipments:
+        conversation = await db.scalar(
+            select(Conversation)
+            .where(Conversation.shipment_id == shipment.id)
+            .order_by(desc(Conversation.created_at))
+            .limit(1)
+        )
+        brand = await db.get(Brand, shipment.brand_id) if shipment.brand_id else None
+        items.append(
+            {
+                "id": shipment.id,
+                "awb": shipment.awb,
+                "brand_name": brand.name if brand else "Dellivery",
+                "status": shipment.status,
+                "ndr_reason": shipment.ndr_reason,
+                "preferred_language": shipment.preferred_language,
+                "opted_out": shipment.opted_out,
+                "conversation_id": conversation.id if conversation else None,
+                "conversation_status": conversation.status if conversation else "unstarted",
+                "handler": "Human" if conversation and conversation.human_takeover else "AI",
+            }
+        )
+    return {"items": items}
+
+
+@app.get("/api/operations/customers/unassigned-shipments")
+async def operations_unassigned_shipments(
+    search: str = Query(default="", max_length=100),
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    query = select(Shipment).where(
+        Shipment.tenant_id == tenant_id,
+        Shipment.customer_id.is_(None),
+        Shipment.status.in_(("NDR_PENDING", "pending")),
+        Shipment.opted_out.is_(False),
+    )
+    normalized_search = search.strip()
+    if normalized_search:
+        query = query.where(Shipment.awb.ilike(f"%{normalized_search}%"))
+    shipments = (
+        await db.execute(query.order_by(desc(Shipment.created_at)).limit(100))
+    ).scalars().all()
+    return {
+        "items": [
+            {
+                "id": shipment.id,
+                "awb": shipment.awb,
+                "ndr_reason": shipment.ndr_reason,
+                "status": shipment.status,
+                "synthetic": shipment.awb.startswith(("DLV-MOCK-", "SYNTH-DEMO-")),
+            }
+            for shipment in shipments
+        ]
+    }
+
+
+@app.post("/api/operations/shipments/{shipment_id}/assign-customer")
+async def operations_assign_customer(
+    shipment_id: str,
+    request: CustomerAssignmentRequest,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    if not request.ownership_confirmed:
+        raise HTTPException(400, "Confirm recipient ownership before assigning this shipment")
+    customer = await db.scalar(
+        select(Customer)
+        .where(
+            Customer.id == request.customer_id,
+            Customer.tenant_id == tenant_id,
+            Customer.email_verified_at.is_not(None),
+        )
+        .with_for_update()
+    )
+    shipment = await db.scalar(
+        select(Shipment)
+        .where(Shipment.id == shipment_id, Shipment.tenant_id == tenant_id)
+        .with_for_update()
+    )
+    if customer is None:
+        raise HTTPException(404, "Verified customer not found")
+    if shipment is None:
+        raise HTTPException(404, "Shipment not found")
+    previous_customer_id = shipment.customer_id
+    if previous_customer_id == customer.id:
+        return {"assigned": True, "shipment_id": shipment.id, "customer_id": customer.id, "changed": False}
+    shipment.customer_id = customer.id
+    _record_assignment_event(
+        db,
+        shipment,
+        tenant_id=tenant_id,
+        previous_customer_id=previous_customer_id,
+        customer_id=customer.id,
+        ownership_basis=request.ownership_basis,
+    )
+    await db.commit()
+    return {"assigned": True, "shipment_id": shipment.id, "customer_id": customer.id, "changed": True}
+
+
+@app.post("/api/operations/customers/{customer_id}/synthetic-shipments")
+async def operations_create_customer_synthetic_shipments(
+    customer_id: str,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    if not settings.tms_use_mock:
+        raise HTTPException(404, "Synthetic shipment creation is available only in local mock mode")
+    customer = await db.scalar(
+        select(Customer)
+        .where(
+            Customer.id == customer_id,
+            Customer.tenant_id == tenant_id,
+            Customer.email_verified_at.is_not(None),
+        )
+        .with_for_update()
+    )
+    if customer is None:
+        raise HTTPException(404, "Verified customer not found")
+    tms_key = settings.demo_tms_api_key or settings.tms_api_key
+    if not tms_key or tenant_fingerprint(tms_key) != tenant_id:
+        raise HTTPException(409, "A mock TMS credential for this tenant is required")
+
+    reason_languages = (
+        ("CUSTOMER_NOT_REACHABLE", "en"),
+        ("ADDRESS_ISSUE", "hinglish"),
+        ("FUTURE_DELIVERY_REQUESTED", "hi"),
+        ("CUSTOMER_REFUSED", "ta"),
+        ("COD_NOT_READY", "en"),
+    )
+    client = TMSClient(api_key=tms_key)
+    results = []
+    try:
+        brand = await db.scalar(
+            select(Brand).where(Brand.tenant_id == tenant_id, Brand.name == "Sandbox Test")
+        )
+        if brand is None:
+            brand = Brand(
+                tenant_id=tenant_id,
+                name="Sandbox Test",
+                tone="professional",
+                allowed_actions=["reschedule", "update_address", "confirm_rto", "switch_prepaid"],
+                supported_languages=["en", "hi", "hinglish", "ta"],
+                messaging_preferences={"synthetic_demo": True},
+            )
+            db.add(brand)
+            await db.flush()
+        for reason_code, language in reason_languages:
+            existing = await db.scalar(
+                select(Shipment).where(
+                    Shipment.tenant_id == tenant_id,
+                    Shipment.customer_id == customer.id,
+                    Shipment.awb.like("DLV-MOCK-%"),
+                    Shipment.ndr_reason == reason_code,
+                )
+            )
+            if existing is None:
+                idempotency_key = hashlib.sha256(
+                    f"dellivery-customer-demo-v1:{tenant_id}:{customer.id}:{reason_code}".encode()
+                ).hexdigest()
+                created = await client.create_sandbox_ndr(
+                    reason_code=reason_code,
+                    language=language,
+                    customer_name="Synthetic Demo Customer",
+                    idempotency_key=idempotency_key,
+                )
+                if created.get("simulated") is not True or not str(created.get("awb", "")).startswith("DLV-MOCK-"):
+                    raise TMSContractError("Mock TMS did not create a synthetic shipment")
+                provider_shipment = await client.get_shipment(created["awb"])
+                if provider_shipment.get("reason_code") != reason_code or provider_shipment.get("simulated") is not True:
+                    raise TMSContractError("Mock TMS synthetic shipment did not match the requested NDR reason")
+                existing = await db.scalar(
+                    select(Shipment).where(Shipment.tenant_id == tenant_id, Shipment.awb == created["awb"])
+                )
+                if existing is None:
+                    existing = Shipment(
+                        tenant_id=tenant_id,
+                        awb=created["awb"],
+                        brand_id=brand.id,
+                        customer_id=None,
+                        ndr_reason=reason_code,
+                        status="NDR_PENDING",
+                        preferred_language=language,
+                    )
+                    db.add(existing)
+                    await db.flush()
+                    db.add(
+                        TimelineEvent(
+                            shipment_id=existing.id,
+                            event_type="SYNTHETIC_NDR_CREATED",
+                            description="Synthetic NDR created in the local mock TMS",
+                            details={"synthetic": True, "ndr_reason": reason_code, "awb": existing.awb},
+                        )
+                    )
+            if existing.customer_id not in (None, customer.id):
+                raise HTTPException(409, "Synthetic shipment is already assigned to another customer")
+            if existing.customer_id is None:
+                existing.customer_id = customer.id
+                _record_assignment_event(
+                    db,
+                    existing,
+                    tenant_id=tenant_id,
+                    previous_customer_id=None,
+                    customer_id=customer.id,
+                    ownership_basis="synthetic_demo",
+                    synthetic=True,
+                )
+            results.append({"id": existing.id, "awb": existing.awb, "ndr_reason": existing.ndr_reason, "status": existing.status, "synthetic": True})
+        await db.commit()
+    except httpx.HTTPError as exc:
+        await db.rollback()
+        raise HTTPException(502, "Synthetic shipment could not be created in the local mock TMS") from exc
+    except TMSContractError as exc:
+        await db.rollback()
+        raise HTTPException(502, "Local mock TMS returned an invalid synthetic shipment") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    finally:
+        await client.close()
+    return {"items": results, "simulated": True}
 
 
 async def _persist_webhook_event(db, registration, payload: dict) -> bool:
@@ -402,11 +812,26 @@ async def readiness_check():
 # ---------------------------------------------------------------------------
 
 
+from app.agents.llm import llm_service
+from app.core.login_limiter import login_rate_limiter
+
+
 @app.post("/api/auth/login")
-async def auth_login(request: LoginRequest, response: Response):
+async def auth_login(request: LoginRequest, response: Response, http_request: Request):
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    rate_key = f"admin:{client_ip}"
+    allowed, retry_after = login_rate_limiter.check(rate_key)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
     tenant_id = _match_operations_key(request.api_key.strip())
     if not tenant_id:
+        login_rate_limiter.record_failure(rate_key)
         raise HTTPException(status_code=401, detail="Invalid operations key")
+    login_rate_limiter.clear(rate_key)
     try:
         token = create_session_token(tenant_id)
     except CredentialConfigurationError as exc:
@@ -438,15 +863,38 @@ async def auth_logout(response: Response):
 async def customer_auth_login(
     request: CustomerLoginRequest,
     response: Response,
+    http_request: Request,
     db=Depends(get_db),
 ):
     email = request.email.strip().lower()
-    customer = await db.scalar(select(Customer).where(Customer.email == email))
-    if customer is None:
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    rate_key = f"customer:{client_ip}:{email}"
+    allowed, retry_after = login_rate_limiter.check(rate_key)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    customers = (
+        await db.execute(select(Customer).where(Customer.email == email))
+    ).scalars().all()
+    if len(customers) != 1:
+        login_rate_limiter.record_failure(rate_key)
+        verify_customer_password(request.password, None)
         raise HTTPException(status_code=401, detail="Invalid customer credentials")
-    submitted_hash = hashlib.sha256(request.password.encode("utf-8")).hexdigest()
-    if not secrets.compare_digest(submitted_hash, customer.password_hash):
+    customer = customers[0]
+    valid, needs_rehash = verify_customer_password(
+        request.password,
+        customer.password_hash,
+    )
+    if not valid:
+        login_rate_limiter.record_failure(rate_key)
         raise HTTPException(status_code=401, detail="Invalid customer credentials")
+    login_rate_limiter.clear(rate_key)
+    if needs_rehash:
+        customer.password_hash = hash_customer_password(request.password)
+        await db.commit()
     token = create_session_token(
         customer.tenant_id,
         role="customer",
@@ -461,7 +909,172 @@ async def customer_auth_login(
         max_age=settings.session_ttl_hours * 3600,
         path="/",
     )
+    try:
+        challenge_id = await issue_customer_otp(db, customer, "login" if customer.email_verified_at else "verify")
+    except OtpRateLimited:
+        raise HTTPException(status_code=429, detail="Please wait before requesting another code") from None
+    except OtpUnavailable:
+        raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from None
+    except OtpDeliveryFailure:
+        raise HTTPException(status_code=503, detail="Verification email could not be sent") from None
+    return {"otp_required": True, "challenge_id": challenge_id, "purpose": "login" if customer.email_verified_at else "verify", "email": customer.email, "expires_in_seconds": 300, "resend_after_seconds": 60}
+
+
+def _customer_cookie(response: Response, customer: Customer) -> None:
+    token = create_session_token(customer.tenant_id, role="customer", customer_id=customer.id)
+    response.set_cookie(key=CUSTOMER_SESSION_COOKIE_NAME, value=token, httponly=True, samesite="lax", secure=settings.session_cookie_secure, max_age=settings.session_ttl_hours * 3600, path="/")
+
+
+def _customer_registration_tenant_id() -> str:
+    """Bind in single-tenant mode; multi-tenant signups await an authorized association."""
+    tenant_ids = list(settings.operations_tenant_keys)
+    return tenant_ids[0] if len(tenant_ids) == 1 else ""
+
+
+@app.post("/api/customer/auth/register", status_code=202)
+async def customer_auth_register(request: CustomerRegisterRequest, db=Depends(get_db)):
+    email = request.email.strip().lower()
+    existing = (await db.execute(select(Customer).where(func.lower(Customer.email) == email))).scalars().first()
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    customer = Customer(tenant_id=_customer_registration_tenant_id(), email=email, password_hash=hash_customer_password(request.password), name=request.name.strip())
+    db.add(customer)
+    try:
+        await db.commit()
+        await db.refresh(customer)
+        challenge_id = await issue_customer_otp(db, customer, "verify")
+    except OtpRateLimited:
+        raise HTTPException(status_code=429, detail="Please wait before requesting another code") from None
+    except OtpUnavailable:
+        raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from None
+    except OtpDeliveryFailure:
+        raise HTTPException(status_code=503, detail="Verification email could not be sent") from None
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="An account with this email already exists") from None
+    return {"otp_required": True, "challenge_id": challenge_id, "purpose": "verify", "email": customer.email, "expires_in_seconds": 300, "resend_after_seconds": 60}
+
+
+@app.post("/api/customer/auth/google", status_code=202)
+async def customer_auth_google(request: CustomerGoogleRequest, db=Depends(get_db)):
+    if not settings.google_client_id:
+        raise HTTPException(status_code=503, detail="Google sign-in is temporarily unavailable")
+    try:
+        from google.auth.exceptions import GoogleAuthError
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2 import id_token
+        claims = id_token.verify_oauth2_token(request.credential, GoogleRequest(), audience=settings.google_client_id)
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(status_code=401, detail="Google credential could not be verified") from None
+    subject, email = claims.get("sub"), claims.get("email")
+    if (
+        claims.get("iss") not in {"accounts.google.com", "https://accounts.google.com"}
+        or not isinstance(subject, str)
+        or not subject
+        or len(subject) > 255
+        or not isinstance(email, str)
+        or not email
+        or len(email) > 200
+        or claims.get("email_verified") is not True
+    ):
+        raise HTTPException(status_code=401, detail="Google credential could not be verified")
+    email = email.strip().lower()
+    identity = await db.scalar(select(CustomerIdentity).where(CustomerIdentity.provider == "google", CustomerIdentity.subject == subject))
+    if identity:
+        customer = await db.get(Customer, identity.customer_id)
+    else:
+        matching_customers = (await db.execute(select(Customer).where(func.lower(Customer.email) == email))).scalars().all()
+        if len(matching_customers) > 1:
+            raise HTTPException(status_code=409, detail="Google account could not be linked")
+        customer = matching_customers[0] if matching_customers else None
+        if customer and not request.confirm_account_link:
+            return {"link_confirmation_required": True}
+        if customer is None:
+            customer = Customer(tenant_id=_customer_registration_tenant_id(), email=email, password_hash="", name=(claims.get("name") or email.split("@", 1)[0])[:150])
+            db.add(customer)
+            try:
+                await db.flush()
+            except IntegrityError:
+                await db.rollback()
+                matching_customers = (await db.execute(select(Customer).where(func.lower(Customer.email) == email))).scalars().all()
+                customer = matching_customers[0] if len(matching_customers) == 1 else None
+                if not customer:
+                    raise HTTPException(status_code=409, detail="Google account could not be linked") from None
+                if not request.confirm_account_link:
+                    return {"link_confirmation_required": True}
+        if customer is None or customer.email.strip().lower() != email:
+            raise HTTPException(status_code=401, detail="Google credential could not be verified")
+        db.add(CustomerIdentity(customer_id=customer.id, subject=subject))
+        customer.email_verified_at = datetime.now(UTC)
+        await db.commit()
+    if customer is None:
+        raise HTTPException(status_code=401, detail="Google credential could not be verified")
+    try:
+        challenge_id = await issue_customer_otp(db, customer, "login")
+    except OtpRateLimited:
+        raise HTTPException(status_code=429, detail="Please wait before requesting another code") from None
+    except OtpUnavailable:
+        raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from None
+    except OtpDeliveryFailure:
+        raise HTTPException(status_code=503, detail="Verification email could not be sent") from None
+    return {"otp_required": True, "challenge_id": challenge_id, "purpose": "login", "email": customer.email, "expires_in_seconds": 300, "resend_after_seconds": 60}
+
+
+@app.post("/api/customer/auth/otp/verify")
+async def customer_auth_verify_otp(request: CustomerOtpRequest, response: Response, db=Depends(get_db)):
+    challenge = await db.get(CustomerOtpChallenge, request.challenge_id)
+    customer = await db.get(Customer, challenge.customer_id) if challenge else None
+    if customer is None or not await verify_customer_otp(db, customer, request.challenge_id, request.code, request.purpose):
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired")
+    _customer_cookie(response, customer)
     return {"authenticated": True, "customer_id": customer.id, "name": customer.name}
+
+
+@app.post("/api/customer/auth/otp/resend", status_code=202)
+async def customer_auth_resend_otp(request: CustomerResetRequest, db=Depends(get_db)):
+    email = request.email.strip().lower()
+    matching_customers = (await db.execute(select(Customer).where(func.lower(Customer.email) == email))).scalars().all()
+    customer = matching_customers[0] if len(matching_customers) == 1 else None
+    if customer:
+        try:
+            challenge = await db.scalar(select(CustomerOtpChallenge).where(CustomerOtpChallenge.customer_id == customer.id))
+            await issue_customer_otp(db, customer, challenge.purpose if challenge else "verify")
+        except OtpUnavailable:
+            raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from None
+        except OtpRateLimited:
+            raise HTTPException(status_code=429, detail="Please wait before requesting another code") from None
+        except OtpDeliveryFailure:
+            raise HTTPException(status_code=503, detail="Verification email could not be sent") from None
+    return {"message": "If this account can be verified, a code has been sent."}
+
+
+@app.post("/api/customer/auth/forgot-password", status_code=202)
+async def customer_auth_forgot_password(request: CustomerResetRequest, db=Depends(get_db)):
+    email = request.email.strip().lower()
+    matching_customers = (await db.execute(select(Customer).where(func.lower(Customer.email) == email))).scalars().all()
+    customer = matching_customers[0] if len(matching_customers) == 1 else None
+    challenge_id = str(uuid.uuid4())
+    if customer:
+        try:
+            challenge_id = await issue_customer_otp(db, customer, "reset")
+        except OtpUnavailable:
+            raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from None
+        except OtpRateLimited:
+            raise HTTPException(status_code=429, detail="Please wait before requesting another code") from None
+        except OtpDeliveryFailure:
+            raise HTTPException(status_code=503, detail="Verification email could not be sent") from None
+    return {"message": "If an account exists, a password reset code has been sent.", "challenge_id": challenge_id}
+
+
+@app.post("/api/customer/auth/reset-password")
+async def customer_auth_reset_password(request: CustomerResetConfirmRequest, db=Depends(get_db)):
+    challenge = await db.get(CustomerOtpChallenge, request.challenge_id)
+    customer = await db.get(Customer, challenge.customer_id) if challenge else None
+    if customer is None or not await verify_customer_otp(db, customer, request.challenge_id, request.code, "reset"):
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired")
+    customer.password_hash = hash_customer_password(request.password)
+    await db.commit()
+    return {"password_reset": True}
 
 
 @app.post("/api/customer/auth/logout")
@@ -570,13 +1183,15 @@ async def customer_conversation_detail(
     db=Depends(get_db),
 ):
     customer = await db.get(Customer, customer_id)
+    if not customer:
+        raise HTTPException(status_code=401, detail="Customer account not found")
     conversation = await db.scalar(
         select(Conversation)
         .join(Shipment, Shipment.id == Conversation.shipment_id)
         .where(
             Conversation.id == conversation_id,
             Shipment.customer_id == customer_id,
-            Shipment.tenant_id == customer.tenant_id if customer else "",
+            Shipment.tenant_id == customer.tenant_id,
         )
     )
     if not conversation:
@@ -586,7 +1201,7 @@ async def customer_conversation_detail(
         await db.execute(
             select(Message)
             .where(Message.conversation_id == conversation.id)
-            .order_by(Message.created_at)
+                .order_by(Message.created_at, Message.id)
         )
     ).scalars().all()
     return {
@@ -616,13 +1231,15 @@ async def customer_send_message(
     db=Depends(get_db),
 ):
     customer = await db.get(Customer, customer_id)
+    if not customer:
+        raise HTTPException(status_code=401, detail="Customer account not found")
     conversation = await db.scalar(
         select(Conversation)
         .join(Shipment, Shipment.id == Conversation.shipment_id)
         .where(
             Conversation.id == conversation_id,
             Shipment.customer_id == customer_id,
-            Shipment.tenant_id == customer.tenant_id if customer else "",
+            Shipment.tenant_id == customer.tenant_id,
         )
     )
     if not conversation:
@@ -949,7 +1566,7 @@ async def demo_get_conversation(
             await db.execute(
                 select(Message)
                 .where(Message.conversation_id == conversation_id)
-                .order_by(Message.created_at)
+                .order_by(Message.created_at, Message.id)
             )
         )
         .scalars()
@@ -1367,7 +1984,7 @@ async def conversation_details(
             await db.execute(
                 select(Message)
                 .where(Message.conversation_id == conversation_id)
-                .order_by(Message.created_at)
+                .order_by(Message.created_at, Message.id)
             )
         )
         .scalars()
@@ -1957,29 +2574,30 @@ async def shipment_timeline(
         .limit(1)
     )
     provider_timeline = None
+    provider_timeline_warning = None
     if conversation and conversation.encrypted_tms_credential:
         try:
             credential = decrypt_credential(conversation.encrypted_tms_credential)
-        except CredentialConfigurationError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="Stored TMS credential is unavailable",
-            ) from exc
-        client = TMSClient(api_key=credential)
-        try:
-            provider_timeline = await client.get_timeline(shipment.awb)
-        except (httpx.HTTPError, TMSContractError) as exc:
-            raise HTTPException(
-                status_code=502,
-                detail="TMS shipment timeline could not be verified",
-            ) from exc
-        finally:
-            await client.close()
+            client = TMSClient(api_key=credential)
+            try:
+                provider_timeline = await client.get_timeline(shipment.awb)
+            except (httpx.HTTPError, TMSContractError) as exc:
+                provider_timeline_warning = (
+                    f"TMS provider timeline unavailable ({type(exc).__name__}); "
+                    "showing persisted local events."
+                )
+            finally:
+                await client.close()
+        except CredentialConfigurationError:
+            provider_timeline_warning = (
+                "Stored TMS credential is unavailable; showing persisted local events."
+            )
     return {
         "shipment_id": shipment_id,
         "awb": shipment.awb,
         "status": shipment.status,
         "provider_timeline": provider_timeline,
+        "provider_timeline_warning": provider_timeline_warning,
         "events": [
             {
                 "id": event.id,
@@ -2029,25 +2647,65 @@ async def metrics(
     db=Depends(get_db),
     tenant_id: str = Depends(require_operations),
 ):
+    from zoneinfo import ZoneInfo
+
+    ist = ZoneInfo("Asia/Kolkata")
     shipment_query = select(Shipment).where(Shipment.tenant_id == tenant_id)
     conversation_query = (
         select(Conversation)
         .join(Shipment, Shipment.id == Conversation.shipment_id)
         .where(Shipment.tenant_id == tenant_id)
     )
+    action_query = (
+        select(TMSAction)
+        .join(Shipment, Shipment.id == TMSAction.shipment_id)
+        .where(Shipment.tenant_id == tenant_id)
+    )
+    voice_query = (
+        select(func.count())
+        .select_from(VoiceCall)
+        .join(Shipment, Shipment.id == VoiceCall.shipment_id)
+        .where(Shipment.tenant_id == tenant_id)
+    )
+    contacted_query = (
+        select(func.count(func.distinct(Conversation.shipment_id)))
+        .join(Message, Message.conversation_id == Conversation.id)
+        .join(Shipment, Shipment.id == Conversation.shipment_id)
+        .where(
+            Message.sender == "customer",
+            Shipment.tenant_id == tenant_id,
+        )
+    )
+    recent_events_query = (
+        select(TimelineEvent, Shipment)
+        .join(Shipment, Shipment.id == TimelineEvent.shipment_id)
+        .where(Shipment.tenant_id == tenant_id)
+    )
     try:
+        dt_from = None
+        dt_to = None
         if date_from:
             dt_from = datetime.fromisoformat(date_from)
             if dt_from.tzinfo is None:
-                dt_from = dt_from.replace(tzinfo=UTC)
+                dt_from = dt_from.replace(tzinfo=ist)
             shipment_query = shipment_query.where(Shipment.created_at >= dt_from)
             conversation_query = conversation_query.where(Conversation.created_at >= dt_from)
+            action_query = action_query.where(TMSAction.created_at >= dt_from)
+            voice_query = voice_query.where(VoiceCall.created_at >= dt_from)
+            contacted_query = contacted_query.where(Message.created_at >= dt_from)
+            recent_events_query = recent_events_query.where(TimelineEvent.created_at >= dt_from)
         if date_to:
             dt_to = datetime.fromisoformat(date_to)
             if dt_to.tzinfo is None:
-                dt_to = dt_to.replace(tzinfo=UTC)
+                dt_to = dt_to.replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=ist)
             shipment_query = shipment_query.where(Shipment.created_at <= dt_to)
             conversation_query = conversation_query.where(Conversation.created_at <= dt_to)
+            action_query = action_query.where(TMSAction.created_at <= dt_to)
+            voice_query = voice_query.where(VoiceCall.created_at <= dt_to)
+            contacted_query = contacted_query.where(Message.created_at <= dt_to)
+            recent_events_query = recent_events_query.where(TimelineEvent.created_at <= dt_to)
+        if dt_from is not None and dt_to is not None and dt_from > dt_to:
+            raise HTTPException(status_code=400, detail="date_from must be on or before date_to")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid date range") from exc
 
@@ -2058,33 +2716,9 @@ async def metrics(
     brand_map = {b.id: b.name for b in brands}
 
     conversations = (await db.execute(conversation_query)).scalars().all()
-    actions = (
-        await db.execute(
-            select(TMSAction)
-            .join(Shipment, Shipment.id == TMSAction.shipment_id)
-            .where(Shipment.tenant_id == tenant_id)
-        )
-    ).scalars().all()
-    voice_calls_count = (
-        await db.execute(
-            select(func.count())
-            .select_from(VoiceCall)
-            .join(Shipment, Shipment.id == VoiceCall.shipment_id)
-            .where(Shipment.tenant_id == tenant_id)
-        )
-    ).scalar_one()
-
-    contacted = (
-        await db.execute(
-            select(func.count(func.distinct(Conversation.shipment_id)))
-            .join(Message, Message.conversation_id == Conversation.id)
-            .join(Shipment, Shipment.id == Conversation.shipment_id)
-            .where(
-                Message.sender == "customer",
-                Shipment.tenant_id == tenant_id,
-            )
-        )
-    ).scalar_one()
+    actions = (await db.execute(action_query)).scalars().all()
+    voice_calls_count = (await db.execute(voice_query)).scalar_one()
+    contacted = (await db.execute(contacted_query)).scalar_one()
 
     statuses = [c.status for c in conversations]
     durations = [
@@ -2110,10 +2744,10 @@ async def metrics(
         if s.status in {"REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PREPAID_REQUESTED"}:
             bucket["rescued_actions"] += 1
 
-    # Resolution trend grouped by date (IST-friendly UTC ISO day)
+    # Resolution trend grouped by IST date
     trend_map: dict[str, dict] = {}
     for c in conversations:
-        day = c.created_at.strftime("%Y-%m-%d")
+        day = c.created_at.astimezone(ist).strftime("%Y-%m-%d")
         bucket = trend_map.setdefault(day, {"date": day, "started": 0, "resolved": 0, "escalated": 0})
         bucket["started"] += 1
         if c.status == "resolved":
@@ -2123,11 +2757,7 @@ async def metrics(
 
     recent_events = (
         await db.execute(
-            select(TimelineEvent, Shipment)
-            .join(Shipment, Shipment.id == TimelineEvent.shipment_id)
-            .where(Shipment.tenant_id == tenant_id)
-            .order_by(desc(TimelineEvent.created_at))
-            .limit(12)
+            recent_events_query.order_by(desc(TimelineEvent.created_at)).limit(12)
         )
     ).all()
 
@@ -2264,6 +2894,7 @@ async def system_health(
         1 if settings.evaluation_credential_encryption_key else 0
     )
 
+    llm_snapshot = llm_service.get_health_snapshot()
     return {
         "backend_status": "healthy",
         "version": settings.app_version,
@@ -2276,12 +2907,13 @@ async def system_health(
             "DNS resolution failed for d1koyi9gmfyw6w.cloudfront.net; "
             "mock integration is NOT verified official connectivity."
         ),
-        "llm_provider": "gemini",
-        "llm_model": settings.llm_model,
-        "llm_configured": bool(settings.google_api_key),
+        "llm_provider": llm_snapshot["primary_provider"],
+        "llm_model": settings.effective_gemini_model,
+        "llm_configured": llm_service.has_any_configured_provider(),
         "llm_status": llm_health["last_status"],
         "llm_last_checked_at": llm_health["last_checked_at"],
         "llm_last_error": llm_health["last_error"],
+        "llm_multi_provider": llm_snapshot,
         "encryption_keyring_count": key_count,
         "fingerprint_key_configured": bool(settings.tenant_fingerprint_key),
         "pending_actions": pending_actions,

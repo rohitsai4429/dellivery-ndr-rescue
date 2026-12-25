@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { api, type CustomerOtpResponse } from '../lib/api'
 
 interface AuthContextValue {
   authenticated: boolean
@@ -9,7 +10,7 @@ interface AuthContextValue {
   tenantPrefix: string | null
   tmsMode: string
   login: (apiKey: string) => Promise<void>
-  customerLogin: (email: string, password: string) => Promise<void>
+  customerLogin: (email: string, password: string) => Promise<CustomerOtpResponse>
   logout: () => Promise<void>
   customerLogout: () => Promise<void>
   refresh: () => Promise<void>
@@ -18,6 +19,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient()
   const [authenticated, setAuthenticated] = useState(false)
   const [role, setRole] = useState<'admin' | 'customer' | null>(null)
   const [customerName, setCustomerName] = useState<string | null>(null)
@@ -62,24 +64,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const customerLogin = async (email: string, password: string) => {
-    const res = await api.customerLogin(email, password)
-    setAuthenticated(res.authenticated)
-    setRole('customer')
-    setCustomerName(res.name)
+    return api.customerLogin(email, password)
   }
 
   const logout = async () => {
-    await api.logout()
-    setAuthenticated(false)
-    setRole(null)
-    setTenantPrefix(null)
+    try {
+      await api.logout()
+    } finally {
+      queryClient.clear()
+      setAuthenticated(false)
+      setRole(null)
+      setTenantPrefix(null)
+    }
   }
 
   const customerLogout = async () => {
-    await api.customerLogout()
-    setAuthenticated(false)
-    setRole(null)
-    setCustomerName(null)
+    try {
+      await api.customerLogout()
+    } finally {
+      queryClient.clear()
+      setAuthenticated(false)
+      setRole(null)
+      setCustomerName(null)
+    }
   }
 
   return (

@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue-mock
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./mock_tms/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MOCK_FAILURE_RATE
+        value: "0.0"
+      - key: MOCK_LOST_RESPONSE_RATE
+        value: "0.0"
+
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: TMS_BASE_URL
+        value: https://d1koyi9gmfyw6w.cloudfront.net
+      - key: TMS_USE_MOCK
+        value: "true"
+      - key: TMS_MOCK_URL
+        value: https://dellivery-ndr-rescue-mock.onrender.com
+      - key: TMS_RATE_LIMIT
+        value: "30"
+      - key: TMS_MAX_RETRIES
+        value: "3"
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "false"
+      - key: ENABLE_DEMO_MODE
+        value: "true"
+      - key: ENABLE_LIVE_LLM_IN_CHAT
+        value: "false"
+      - key: EVALUATION_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: TENANT_FINGERPRINT_KEY
+        sync: false
+      - key: OPERATIONS_TENANT_KEYS
+        sync: false
+      - key: DEMO_TMS_API_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGINS
+        sync: false

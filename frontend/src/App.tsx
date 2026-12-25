@@ -11,6 +11,7 @@ import { TimelinePage } from './pages/TimelinePage'
 import { EvaluationsPage } from './pages/EvaluationsPage'
 import { BrandsPage } from './pages/BrandsPage'
 import { HealthPage } from './pages/HealthPage'
+import { CustomersPage } from './pages/CustomersPage'
 import { LandingPage } from './pages/LandingPage'
 import { AdminLoginPage, CustomerLoginPage } from './pages/LoginPage'
 import { CustomerDashboardPage, CustomerChatPage } from './pages/CustomerDashboardPage'
@@ -44,6 +45,14 @@ export function App() {
                 element={
                   <LoginGate>
                     <ShipmentsPage />
+                  </LoginGate>
+                }
+              />
+              <Route
+                path="/customers"
+                element={
+                  <LoginGate>
+                    <CustomersPage />
                   </LoginGate>
                 }
               />

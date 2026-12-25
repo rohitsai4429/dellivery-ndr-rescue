@@ -41,8 +41,8 @@ export function EvaluationsPage() {
         <div>
           <h2 className="text-xl font-semibold text-slate-900">Evaluation & Analytics (G1)</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Real generated evaluation reports. Deterministic LangGraph results are clearly separated
-            from live Gemini evaluations.
+            Real generated evaluation reports. Deterministic evaluations are clearly separated from
+            live LLM and hybrid evaluations.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-600/20">
@@ -70,8 +70,12 @@ export function EvaluationsPage() {
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                {r.data.external_llm_used ? 'Live Gemini' : 'Deterministic LangGraph'} ·{' '}
-                {r.data.checked} cases
+                {r.data.mode.includes('hybrid')
+                  ? 'Hybrid LLM Evaluation'
+                  : r.data.external_llm_used
+                    ? 'Live LLM Evaluation'
+                    : 'Deterministic Evaluation'}{' '}
+                · {r.data.checked} cases
               </button>
             ))}
           </div>

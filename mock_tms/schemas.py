@@ -1,12 +1,13 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class RescheduleRequest(BaseModel):
-    delivery_date: date
+class ReattemptRequest(BaseModel):
+    date: date
     slot: Literal["morning", "afternoon", "evening"]
+    note: str = ""
 
 
 class AddressUpdateRequest(BaseModel):
@@ -21,8 +22,22 @@ class RTORequest(BaseModel):
 
 
 class PrepaidRequest(BaseModel):
-    confirmed: Literal[True]
+    mode: Literal["prepaid"]
 
 
 class OptOutRequest(BaseModel):
-    reason: str = "Customer requested STOP"
+    model_config = ConfigDict(extra="forbid")
+
+
+class SandboxTenantRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class SandboxNDRRequest(BaseModel):
+    reason_code: str = Field(min_length=1, max_length=100)
+    language: str = Field(min_length=1, max_length=20)
+    customer_name: str = Field(min_length=1, max_length=150)
+
+
+class WebhookRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)

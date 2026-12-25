@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      UV_LINK_MODE: copy
+      DATABASE_URL: postgresql+asyncpg://postgres:password@localhost:5432/dellivery
+      TMS_BASE_URL: https://d1koyi9gmfyw6w.cloudfront.net
+      TMS_USE_MOCK: "true"
+      ENABLE_EVAL_ENDPOINTS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - name: Ruff lint
+        run: uv run ruff check app ../mock_tms tests
+      - name: Alembic single-head check
+        run: |
+          HEADS=$(uv run alembic heads | wc -l)
+          test "$HEADS" -eq 1
+      - name: Deterministic pytest suite
+        run: uv run pytest -q -m "not integration and not external"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Vitest unit tests
+        run: npm test
+      - name: Production Vite build
+        run: npm run build
+
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify raw datasets are not tracked
+        run: |
+          TRACKED=$(git ls-files datasets | grep -v 'datasets/\.gitkeep' || true)
+          if [ -n "$TRACKED" ]; then
+            echo "ERROR: raw dataset tracked in git: $TRACKED"
+            exit 1
+          fi

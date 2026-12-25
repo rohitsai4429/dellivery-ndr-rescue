@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Package,
+  Users,
   MessageCircle,
   MessageSquare,
   Clock3,
@@ -24,6 +25,7 @@ import { useAuth } from './AuthContext'
 const NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard, public: false },
   { to: '/shipments', label: 'Shipments', icon: Package, public: false },
+  { to: '/customers', label: 'Customers', icon: Users, public: false },
   { to: '/conversations', label: 'Conversations', icon: MessageSquare, public: false },
   { to: '/chat', label: 'Customer Chat', icon: MessageCircle, public: true },
   { to: '/timeline', label: 'Timeline', icon: Clock3, public: false },
@@ -40,6 +42,7 @@ export function Layout() {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('dellivery-theme') === 'dark')
   const { authenticated, tenantPrefix, logout } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode)
@@ -52,7 +55,7 @@ export function Layout() {
 
   const currentLabel =
     location.pathname === '/chat'
-      ? 'Customer Chat Simulator'
+      ? 'Customer Chat'
       : NAV_ITEMS.find((i) =>
           i.to === '/admin/dashboard'
             ? location.pathname === '/admin/dashboard'
@@ -131,7 +134,10 @@ export function Layout() {
           </div>
           {authenticated && (
             <button
-              onClick={() => void logout()}
+              onClick={async () => {
+                await logout()
+                navigate('/', { replace: true })
+              }}
               title="Sign out"
               aria-label="Sign out"
               className={cn('w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors', sidebarCollapsed && 'lg:px-0')}
