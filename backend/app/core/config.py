@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     supported_languages: str = "en,hi,hinglish,ta"
     reminder_interval_minutes: int = 30
     reminder_poll_seconds: int = 5
+    enable_startup_recovery: bool = False
+    enable_reminder_scheduler: bool = False
 
     enable_eval_endpoints: bool = False
     enable_demo_mode: bool = True

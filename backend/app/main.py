@@ -100,16 +100,22 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_tms_startup_config()
-    await recover_stale_work()
-    scheduler_task = asyncio.create_task(reminder_scheduler())
+    if settings.enable_startup_recovery is True:
+        await recover_stale_work()
+    scheduler_task = (
+        asyncio.create_task(reminder_scheduler())
+        if settings.enable_reminder_scheduler is True
+        else None
+    )
     try:
         yield
     finally:
-        scheduler_task.cancel()
-        try:
-            await scheduler_task
-        except asyncio.CancelledError:
-            pass
+        if scheduler_task is not None:
+            scheduler_task.cancel()
+            try:
+                await scheduler_task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
