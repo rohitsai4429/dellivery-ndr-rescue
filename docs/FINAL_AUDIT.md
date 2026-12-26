@@ -23,6 +23,6 @@ Reviewed independently across backend, mock TMS, frontend, database migrations, 
 ## Residual Risks (Documented Honestly)
 1. **Low/Medium — `SESSION_COOKIE_SECURE`:** Defaults to `false` for local HTTP (`127.0.0.1:5173`). Must be set to `true` in HTTPS production.
 2. **Low — Single operations key per tenant:** One key maps to one tenant without per-operator audit user IDs / RBAC roles.
-3. **Medium — Unverified official TMS:** Sandbox (`d1koyi9gmfyw6w.cloudfront.net`) is DNS-blocked; official idempotency and error schemas must be re-verified once accessible.
+3. **Medium — Unverified official TMS:** No owner-confirmed sandbox URL or authorized credentials have been supplied. Confirm official idempotency and error schemas during the approved live verification.
 4. **Low — Simulated external providers:** Outbound WhatsApp delivery, prepaid payment links, pincode serviceability (mock), and voice calls are simulated.
 5. **Info — Chrome visual audit:** Deferred because Chrome DevTools remote debugging port was unavailable locally.

@@ -23,7 +23,6 @@ sys.path.insert(0, str(ROOT_DIR / "backend"))
 from app.core.config import settings
 from app.integrations.tms_client import TMSClient, TMSContractError
 
-OFFICIAL_BASE_URL = "https://d1koyi9gmfyw6w.cloudfront.net"
 STATE_PATH = ROOT_DIR / ".official-tms-verification-state.json"
 
 
@@ -82,7 +81,26 @@ def _error_shape(exc: Exception) -> dict[str, Any]:
     result: dict[str, Any] = {"error_type": type(exc).__name__}
     if isinstance(exc, httpx.HTTPStatusError):
         result["http_status"] = exc.response.status_code
+    elif isinstance(getattr(exc, "status_code", None), int):
+        result["http_status"] = exc.status_code
     return result
+
+
+def _configured_base_url() -> str:
+    base_url = settings.dellivery_tms_base_url.strip().rstrip("/")
+    parsed = urlparse(base_url)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "Set DELLIVERY_TMS_BASE_URL to the owner-confirmed HTTPS sandbox URL"
+        )
+    return base_url
 
 
 def _parse_args() -> argparse.Namespace:
@@ -234,12 +252,13 @@ async def _shipment_snapshot(
 
 
 async def verify(args: argparse.Namespace, report: dict[str, Any]) -> int:
+    base_url = _configured_base_url()
     state = _load_run_state(args.new_run)
     run_id = state["run_id"]
     reattempt_date = state["reattempt_date"]
     report.update(
         {
-            "base_url": OFFICIAL_BASE_URL,
+            "base_url": base_url,
             "run_id": run_id,
             "checks": {},
             "notes": [
@@ -250,13 +269,16 @@ async def verify(args: argparse.Namespace, report: dict[str, Any]) -> int:
     )
     status = 0
 
-    settings.tms_base_url = OFFICIAL_BASE_URL
+    settings.tms_provider = "dellivery"
+    settings.dellivery_tms_base_url = base_url
     settings.tms_use_mock = False
     settings.tms_rate_limit = 30
 
     api_key = settings.tms_api_key
     if not api_key or not api_key.strip():
-        raise ValueError("Set TMS_API_KEY in local environment configuration")
+        raise ValueError(
+            "Set TMS_API_KEY to an authorized sandbox tenant credential"
+        )
 
     if args.create_tenant:
         name = f"ndr-verification-{run_id[:8]}"
@@ -266,7 +288,7 @@ async def verify(args: argparse.Namespace, report: dict[str, Any]) -> int:
         )
         report["checks"]["POST /v1/sandbox/tenants"] = {
             "status": "VERIFIED LIVE",
-            "response_shape": _response_shape(tenant),
+            "response_shape": _response_shape(tenant.model_dump(mode="json")),
             "note": (
                 "Response values, including any credential, were not displayed. "
                 "New-tenant authentication must be verified after its actual "
@@ -275,8 +297,8 @@ async def verify(args: argparse.Namespace, report: dict[str, Any]) -> int:
         }
 
     client = TMSClient(api_key=api_key)
-    if client.base_url != OFFICIAL_BASE_URL:
-        raise RuntimeError("Refusing to run: provider URL is not the official sandbox")
+    if client.base_url != base_url:
+        raise RuntimeError("Refusing to run: provider URL does not match configuration")
 
     try:
         first_open_awb: str | None = None
@@ -462,8 +484,9 @@ async def verify(args: argparse.Namespace, report: dict[str, Any]) -> int:
         report["checks"]["inbound webhook event processing"] = {
             "status": "BLOCKED",
             "reason": (
-                "The official event envelope is not documented; received events "
-                "must remain quarantined until its schema is confirmed."
+                "The official event envelope is not documented; the implemented "
+                "ndr.created payload shape and delivery behavior require owner "
+                "confirmation before live processing is claimed."
             ),
         }
     finally:
@@ -479,7 +502,9 @@ async def _main() -> int:
     try:
         exit_code = await verify(args, report)
     except (httpx.HTTPError, TMSContractError, ValueError, RuntimeError) as exc:
-        report.setdefault("base_url", OFFICIAL_BASE_URL)
+        report.setdefault(
+            "base_url", settings.dellivery_tms_base_url.strip().rstrip("/") or None
+        )
         report["run_status"] = "BLOCKED"
         report["failure"] = _error_shape(exc)
         if isinstance(exc, TMSContractError):

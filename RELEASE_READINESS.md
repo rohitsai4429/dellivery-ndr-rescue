@@ -4,9 +4,21 @@
 official TMS and hosted environment verification remain blockers. Nothing was
 deployed or changed in hosted infrastructure.
 
+## Latest Dellivery integration validation (2026-12-26)
+
+- Backend Ruff: `uv run ruff check app ../mock_tms tests` — **passed**.
+- Deterministic backend suite: `uv run pytest -q -m "not integration and not external"`
+  — **141 passed, 7 deselected**.
+- Focused TMS tests — **33 passed**.
+- Frontend: `npm ci`, typecheck, lint, 5 unit tests, and production build all
+  passed. The build emitted two Zod/Rollup annotation warnings.
+- No live TMS/AI request, deployment, hosted-service probe, or production
+  database change was made. The owner-confirmed TMS base URL and credentials
+  remain unavailable.
+
 ## Current verification evidence
 
-### Follow-up review from checkpoint `daa7ff1` (2026-12-26)
+### Earlier follow-up review from checkpoint `daa7ff1` (2026-12-26)
 
 - Inspected current official provider documentation without making provider
   API calls. Google currently lists `gemini-3.5-flash-lite`; Groq currently
@@ -28,10 +40,10 @@ deployed or changed in hosted infrastructure.
   annotation warnings. Vercel JSON and Render YAML parse successfully.
 - Empty local PostgreSQL migration: **16 tables, 14 foreign keys**, head
   `f7a1c9d2e4b6`; no working or production database was used for that check.
-- Corrected the official TMS evidence and security/AI documentation. The TMS
-  provider still cannot be identified from an authoritative source, and its
-  configured hostname had no usable DNS address in the check. No official
-  request was made. The TMS remains **BLOCKED**.
+- Corrected the official TMS evidence and security/AI documentation. The
+  Dellivery adapter is based on the contract supplied for this project, but
+  no owner-confirmed base URL or authorized credentials were available for a
+  live request. The TMS remains **BLOCKED for live use**.
 - No deployment, hosted-service, production-database, or billable API action
   was performed.
 
@@ -102,12 +114,12 @@ deployed or changed in hosted infrastructure.
 
 ## Production configuration and security review
 
-- Render Blueprint: mock TMS service and backend, `/health` for mock health,
-  `/ready` for backend database readiness, internal mock `hostport` wiring,
-  migrations at startup, demo and eval endpoints disabled, secure session
-  cookies enabled. OTP and SMTP settings are declared as required environment
-  entries. The Blueprint remains on Render Free, which is not a production
-  availability guarantee.
+- Render Blueprint: backend selects the Dellivery provider with mock mode off,
+  `/ready` for backend database readiness, demo and eval endpoints disabled,
+  secure session cookies enabled. OTP and SMTP settings are declared as
+  required environment entries. The Blueprint remains on Render Free, which
+  is not a production availability guarantee; migrations require a serialized
+  owner-operated one-off step before backend startup.
 - Vercel rewrites `/api/*`, `/health`, and `/ready` to the expected Render
   hostname before the SPA fallback. The browser uses relative API paths, so
   requests and cookies stay on the frontend origin. The live Vercel project
@@ -122,9 +134,9 @@ deployed or changed in hosted infrastructure.
 
 ## Remaining release blockers
 
-1. **Official TMS remains BLOCKED** until provider endpoint, credential scope,
-   contract, webhook behavior, and tenant isolation pass authorized sandbox
-   verification. The prepared hosted path is mock-only.
+1. **Official TMS live verification remains BLOCKED** until the owner supplies
+   the confirmed base URL and credentials and approves sandbox verification
+   of response schemas, idempotency, webhook behavior, and tenant isolation.
 2. No verified hosted Render service configuration, Vercel project/domain,
    production database migration state, or live production cookie/CORS check
    exists. The DNS-resolving hostname is an expected name, not proof that the
@@ -136,10 +148,10 @@ deployed or changed in hosted infrastructure.
    service. They need an approved, bounded run before claiming live provider
    readiness.
 5. `FINAL_SMOKE_TEST.md` remains unrun against an approved hosted target.
-6. The Render Blueprint still selects mock TMS mode and disables live LLM
-   requests. Official TMS credentials/contracts and the approved AI provider
-   billing/quota configuration must be supplied and verified before enabling
-   either production integration.
+6. The Render Blueprint selects Dellivery with mock mode off and disables live
+   LLM requests. The official TMS base URL/credentials and approved AI
+   provider billing/quota configuration must be supplied and verified before
+   enabling either production integration.
 7. The login limiter keys operations attempts using the ASGI client address.
    Reverse-proxy forwarding and trusted-proxy behavior for the Render runtime
    have not been verified; confirm the platform's proxy chain before relying

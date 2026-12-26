@@ -4,9 +4,10 @@
 
 ## Status summary
 
-- **Official TMS:** **BLOCKED.** Actual provider/vendor identity and official
-  docs are missing; configured host did not resolve in the check. No official
-  auth, read/write, webhook, rate-limit, or idempotency behavior is verified.
+- **Official TMS:** **BLOCKED for live use.** The Dellivery adapter is
+  implemented against the supplied contract and mock-tested, but the
+  owner-confirmed sandbox URL, authorized credentials, response schemas, and
+  official behavior have not been verified. No live TMS request was made.
 - **AI providers:** **PARTIALLY PREPARED, LIVE UNVERIFIED.** Google and Groq
   model IDs exist in current provider catalogs. Local fallback and output cap
   are covered by tests; no billable provider request, account quota, billing
@@ -23,41 +24,37 @@
   retention, recovery permissions, recovery duration, and approved RPO/RTO are
   unknown.
 - **Hosting:** **CONFIGURATION PREPARED, HOSTED SERVICES UNVERIFIED.** Render
-  Blueprint config uses mock TMS, disables live AI, and expects
-  `dellivery-ndr-rescue.onrender.com`. Vercel rewrites to that hostname. No
-  DNS result is considered proof of a deployed service. Current container
-  performs migrations at startup; safe single-run migrations for a multi-
-  replica paid deployment remain to be prepared.
+  Blueprint selects Dellivery with mock mode disabled and leaves live AI off.
+  The TMS base URL remains owner-supplied; the backend container does not
+  migrate on startup. Render Free requires an approved serialized one-off
+  migration procedure. Vercel/Render ownership and hosted behavior are
+  unverified.
 
 ## Tests and checks
 
-This preparation pass ran:
+Latest local validation for the current integration changes:
 
-- `python -m pytest -q -m "not integration and not external"`: **132 passed,
-  7 deselected**. Deselected tests include external-provider and integration
-  checks; they are not counted as passes.
-- `python -m pytest -q tests/test_llm_fallback.py`: **17 passed**, including
-  mocked Gemini/Groq output-cap request checks.
-- `python -m ruff check app migrations tests`: **passed**.
-- Frontend Vitest: **5 passed**; `npm run typecheck`: **passed**;
-  `npm run lint`: **passed**; `npm run build`: **passed** with two existing
-  Zod/Rollup annotation warnings.
-- The PostgreSQL shared limiter test ran across two independent processes on
-  the isolated local database: **1 passed**.
-- A new loopback-only PostgreSQL database migrated from empty to Alembic head
-  `f7a1c9d2e4b6`: **16 tables, 14 foreign keys**. Vercel JSON and Render YAML
-  also parsed successfully.
+- `uv run ruff check app ../mock_tms tests`: **passed**.
+- `uv run pytest -q -m "not integration and not external"`: **141 passed,
+  7 deselected**. Deselected tests are not counted as passes.
+- Frontend `npm ci`: **passed**, 0 vulnerabilities reported; typecheck and
+  lint: **passed**; Vitest: **5 passed**; production build: **passed** with
+  two existing Zod/Rollup annotation warnings.
+- Focused TMS reliability, provisioning, registry, webhook, and verification
+  runner tests: **33 passed**.
 - No external AI/TMS API calls, hosted service probes, production DB changes,
   deployments, or publishes.
 
-Earlier checkpoint evidence in `RELEASE_READINESS.md` records a local isolated
-backup restore and additional service checks. The backup restore is historical
-local evidence, not a Neon PITR test.
+Earlier checkpoint evidence in `RELEASE_READINESS.md` records separate local
+database, restore, and service checks. Those results are historical and are
+not included in the current test counts.
 
 ## Required external inputs (names only)
 
-- **TMS:** official provider name/docs, sandbox base URL, authorized sandbox
-  credential, documented scopes, webhook contract and callback permission.
+- **TMS:** owner-confirmed `DELLIVERY_TMS_BASE_URL`, authorized
+  `DELLIVERY_TMS_PROVISIONING_API_KEY`, authorized sandbox tenant key for a
+  smoke test, confirmation of provisioning/action response schemas and
+  webhook event/delivery behavior, and callback registration permission.
 - **AI:** `GOOGLE_API_KEY`, `GROQ_API_KEY`, approved model access and account
   spend/quota controls.
 - **Customer auth/email:** `GOOGLE_CLIENT_ID`, `OTP_HMAC_SECRET`,
@@ -99,9 +96,8 @@ downgrade or overwrite the live database as routine rollback.
    business-approved/ measured RPO and RTO.
 4. Actual Vercel/Render project, domains, environment values, cookie/CORS
    behavior, trusted proxy chain and host health.
-5. Safe single-run Render migration procedure for the selected paid/approved
-   plan; the current Free Blueprint and startup migration command do not
-   establish multi-instance deployment safety.
+5. Owner-approved, serialized one-off migration procedure for the current
+   Render Free plan; the application deliberately does not migrate on startup.
 6. Business decision on shared tenant operations keys versus separate
    administrator/manager RBAC, plus operator audit attribution.
 7. Central monitoring/alerts, incident response ownership, sensitive-data

@@ -48,13 +48,15 @@ class Settings(BaseSettings):
     def effective_gemini_model(self) -> str:
         return self.gemini_model.strip() or self.llm_model
 
-    tms_base_url: str
+    tms_base_url: str = ""
+    dellivery_tms_base_url: str = ""
     tms_api_key: str = ""
+    dellivery_tms_provisioning_api_key: SecretStr = SecretStr("")
     tms_provider: str = ""
     tms_use_mock: bool = True
     tms_rate_limit: int = 30
     tms_max_retries: int = 3
-    tms_timeout_seconds: int = 15
+    tms_timeout_seconds: float = Field(default=15.0, gt=0)
     tms_webhook_public_base_url: str = ""
 
     supported_languages: str = "en,hi,hinglish,ta"

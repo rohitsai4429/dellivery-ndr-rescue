@@ -1,9 +1,11 @@
 # Deployment guide (prepared, not executed)
 
-This guide prepares Render (FastAPI + mock TMS) and Vercel (Vite frontend).
-The project is currently **NOT READY** for production. Official TMS is
-**BLOCKED pending verification**. No command below was run against hosted
-infrastructure.
+This guide prepares Render (FastAPI + explicitly selected TMS provider) and
+Vercel (Vite frontend). The project is **NOT READY** for production. The
+official adapter is implemented and covered by mocked tests, but live
+compatibility is **BLOCKED** pending the TMS owner's hostname, credentials,
+and confirmation of response/webhook schemas. No command below was run
+against hosted infrastructure.
 
 ## Configuration
 
@@ -11,16 +13,18 @@ infrastructure.
    restore procedure. Set `DATABASE_URL`; set `DATABASE_URL_UNPOOLED` if the
    provider gives a separate direct migration URL.
 2. Review `render.yaml` before using it. It defines a free-tier mock service
-   and a backend; the free tier is not an availability commitment.
+   and a backend configured for official Dellivery TMS with mock mode off.
+   Supply the confirmed `DELLIVERY_TMS_BASE_URL` and protected
+   `DELLIVERY_TMS_PROVISIONING_API_KEY`; the backend refuses production mock
+   mode and refuses an invalid/missing Dellivery host.
 3. Create a Vercel project with root directory `frontend`. The checked-in
    `frontend/vercel.json` builds the SPA and rewrites API and health requests
    to the expected Render hostname. Confirm that hostname before using it.
 4. Set production environment values using `PRODUCTION_ENV_CHECKLIST.md`.
    Use exact frontend origins for CORS, strong stable signing/encryption keys,
    and `SESSION_COOKIE_SECURE=true`.
-5. Keep `TMS_USE_MOCK=true` while only the mock service is verified. Do not
-   enter official credentials until the official integration has passed its
-   verification gate.
+5. Use `TMS_PROVIDER=mock` and `TMS_USE_MOCK=true` only in local development.
+   Keep production credentials out of Git and frontend configuration.
 
 ## Build and local validation commands
 
@@ -35,6 +39,14 @@ docker compose up --build
 
 Before any future release, run the checks in `FINAL_SMOKE_TEST.md` and verify
 `GET /health`, `GET /ready`, and the actual API origin/rewrite.
+
+The Docker image does not run Alembic during application startup. Local
+Compose uses a separate one-shot `migrate` service before starting the backend.
+The current Render service remains on Free, which does not provide the paid
+service pre-deploy command. Before deploying, the owner must arrange one
+serialized migration run against `DATABASE_URL_UNPOOLED` and verify the
+revision before releasing backend replicas. If no approved one-off migration
+runner is available, deployment is blocked; do not restore migration-on-startup.
 
 ## Future deployment commands
 

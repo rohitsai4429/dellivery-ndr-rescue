@@ -36,7 +36,11 @@ This file intentionally contains names and policy, never secret values.
 
 ### TMS / demo / operations
 
-- `TMS_BASE_URL`, `TMS_API_KEY`, `TMS_USE_MOCK`, `TMS_MOCK_URL`
+- `TMS_PROVIDER=dellivery`, `TMS_USE_MOCK=false`
+- `DELLIVERY_TMS_BASE_URL`, `DELLIVERY_TMS_PROVISIONING_API_KEY`
+- `TMS_BASE_URL` and `TMS_API_KEY` only for the legacy adapter or a separately
+  authorized local sandbox smoke test; do not configure a shared tenant key
+  for the Dellivery production runtime
 - `TMS_RATE_LIMIT`, `TMS_MAX_RETRIES`, `TMS_TIMEOUT_SECONDS`,
   `TMS_WEBHOOK_PUBLIC_BASE_URL`
 - `ENABLE_DEMO_MODE`, `DEMO_TMS_API_KEY`, `ENABLE_EVAL_ENDPOINTS`
@@ -58,14 +62,21 @@ through `frontend/vercel.json`; there is no required API-key frontend value.
 - [ ] Neon runtime URL is pooled and migration URL is direct/unpooled, using
   the intended project and least-privilege roles.
 - [ ] Render URLs, TMS URL, and webhook callback are verified with owners.
-- [ ] TMS is not switched off mock mode until official contract and
-  authorization are verified.
+- [ ] `DELLIVERY_TMS_BASE_URL` is the TMS-owner-confirmed HTTPS host; never use
+  a guessed or placeholder hostname.
+- [ ] TMS provisioning credential, tenant API credentials and Fernet
+  encryption keys are present in protected secret storage only.
+- [ ] Official TMS authorization, schemas, webhook event shape, idempotency
+  and sandbox behavior are verified before enabling live traffic.
 - [ ] AI live flag remains false until provider access, costs, quotas, and PII
   terms are approved.
 - [ ] Production values are absent from Git, Vercel client bundles, logs,
   build arguments, and screenshots.
 - [ ] All environment names match `backend/app/core/config.py` and this list.
 
-The current Render Blueprint uses `DATABASE_URL_UNPOOLED` as a secret entry,
-sets cookies Secure, disables demo/evaluation/live AI, and keeps mock TMS on.
-It does not prove actual hosted values are present or correct.
+The Render Blueprint uses `DATABASE_URL_UNPOOLED` as a secret entry, sets
+cookies Secure, disables demo/evaluation/live AI, and selects the official
+Dellivery adapter with mock mode off. The base URL and provisioning key must
+be supplied by the owner; missing or invalid production TMS configuration
+prevents startup. This does not prove actual hosted values are present or
+correct.

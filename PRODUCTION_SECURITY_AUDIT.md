@@ -22,9 +22,11 @@ review; it is not a penetration test or hosted security certification.
 
 ## Findings to close
 
-1. **High — official TMS is unverified and mock mode is configured.** Do not
-   route production customer actions until vendor contract, auth, scope,
-   webhook, and sandbox behavior are verified.
+1. **High — official TMS has not been live-verified.** The Render configuration
+   selects the Dellivery provider and rejects mock mode in production, but the
+   owner-confirmed base URL, credentials, response schemas, and sandbox
+   behavior remain unverified. Do not route production customer actions until
+   these gates pass.
 2. **High — deployment and recovery controls are not verified against hosted
    services.** Neon PITR/retention, Render environment, Vercel domains, and
    production cookie/CORS checks need owner-approved access.

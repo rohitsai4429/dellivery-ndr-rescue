@@ -3,14 +3,30 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.verify_official_tms import (
+    _configured_base_url,
     _idempotency_key,
     _load_run_state,
     _reattempt_date,
     _response_shape,
 )
+
+
+def test_smoke_verification_requires_owner_configured_https_url(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "dellivery_tms_base_url", "")
+    with pytest.raises(ValueError, match="DELLIVERY_TMS_BASE_URL"):
+        _configured_base_url()
+
+    monkeypatch.setattr(
+        settings, "dellivery_tms_base_url", "https://sandbox.example.test/"
+    )
+    assert _configured_base_url() == "https://sandbox.example.test"
 
 
 def test_reattempt_date_stays_within_allowed_window_and_avoids_sunday():

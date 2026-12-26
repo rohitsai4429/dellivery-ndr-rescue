@@ -6,8 +6,8 @@ sandbox request and response have been observed.
 
 | Requirement | Implementation | Evidence | Local/mock status | Official status | Remaining limitation |
 |---|---|---|---|---|---|
-| Bearer auth and no provider fallback | `backend/app/integrations/tms_client.py` | Unit tests assert Bearer auth and that official mode selects only `TMS_BASE_URL` | VERIFIED MOCK | BLOCKED | Sandbox DNS unresolved |
-| Tenant creation | TMS client bootstrap method; mock route | Mock tenant/idempotency tests | VERIFIED MOCK | BLOCKED | No live tenant created; external write not authorized and host unresolved |
+| Bearer auth and no provider fallback | `backend/app/integrations/tms_client.py` | Unit tests assert Bearer auth and that Dellivery mode selects only `DELLIVERY_TMS_BASE_URL` | VERIFIED MOCK | BLOCKED | Owner-confirmed sandbox URL and credential are not configured |
+| Tenant creation | Explicit operations provisioning route; mock route | Mock tenant/idempotency and encrypted-credential tests | VERIFIED MOCK | BLOCKED | No live tenant created; provisioning response schema and authorized credential need confirmation |
 | NDR open/closed, `per_page`, `next_page`, AWB | TMS client and mock list route | Adapter pagination and mock contract tests | VERIFIED MOCK | BLOCKED | Official list response item-envelope key not retrievable |
 | Shipment retrieval and timeline | `TMSClient.get_shipment/get_timeline`; operations timeline route | Mock shipment/timeline tests | VERIFIED MOCK | BLOCKED | Official response nesting/field shapes not observed |
 | Reattempt | Internal `reschedule` maps to `/reattempt` with date/slot/note | Payload mapping tests; mock date validation | VERIFIED MOCK | BLOCKED | Live action and resulting status/timeline not verified |
@@ -17,7 +17,7 @@ sandbox request and response have been observed.
 | RTO and STOP | Internal actions map to `/rto` and `/opt-out` | Payload mapping and mock test | VERIFIED MOCK | BLOCKED | Live writes not performed |
 | Idempotency and retries | Durable `TMSAction` key; same key on retry; 429/5xx handling | Lost-response/retry tests | VERIFIED MOCK | BLOCKED | Provider's actual idempotency behavior not observed |
 | Uncertain-action reconciliation | Read-only shipment state check; only marks complete on explicit match | Reconciliation tests | VERIFIED MOCK | BLOCKED | Official status/timeline action vocabulary is unknown; otherwise remains uncertain |
-| Webhook registration/receipt | Tenant-scoped registration and callback, encrypted token/payload, duplicate hash suppression | Client registration and local callback tests | VERIFIED MOCK | BLOCKED | No public callback URL; official event envelope is unverified and queued for review, not applied to shipments |
+| Webhook registration/receipt | Tenant-scoped registration and callback, encrypted token/payload, duplicate hash suppression, `ndr.created` processing | Client registration and local callback tests | VERIFIED MOCK | BLOCKED | Official event envelope and delivery guarantees need confirmation; no public callback is registered |
 | Mandatory evaluation endpoints | `backend/app/main.py` | Existing exact response-contract and flag-off tests | VERIFIED LOCALLY | N/A | Response shapes preserved |
 | Separate runtime and migration DB URLs | `backend/app/core/config.py`, `backend/migrations/env.py` | Config tests and successful pooled/direct connection checks; migration at `4d7e9a1c6b30` | VERIFIED (Neon DB) | N/A | Free-tier limits and no uptime SLA |
 | Neon PostgreSQL persistence | `backend/app/core/database.py`, `backend/migrations/env.py` | Encryption, tenant isolation, and synthetic demo persistence checks | VERIFIED (Neon DB) | N/A | Public app not deployed |
@@ -30,16 +30,17 @@ sandbox request and response have been observed.
 
 ## Current contract boundaries
 
-- The API contract is implemented from the user-supplied endpoint list, but the
-  official base URL and its documentation could not be fetched in this
-  environment.
+- The adapter is implemented from the user-supplied endpoint contract. The
+  owner-confirmed base URL and authorized credentials have not been supplied
+  for live verification.
 - NDR responses are validated for an `items` array and `next_page`; pincode
   responses are validated for a boolean `serviceable`; shipment timeline
   responses are validated as an array. These assumptions are explicit and
   fail visibly if the provider returns a different envelope.
-- Webhook deliveries are encrypted and deduplicated, but remain
-  `awaiting_contract_validation` because the official event envelope was not
-  documented or observed. They do not create shipments or trigger messages.
+- Valid `ndr.created` webhook deliveries are encrypted, deduplicated, and
+  processed using a tenant-scoped shipment lookup; other event types remain
+  `awaiting_contract_validation`. Official event delivery guarantees remain
+  unverified.
 - Existing `/api/eval/conversations` and
   `/api/eval/conversations/{id}/messages` request/response contracts are
   unchanged.

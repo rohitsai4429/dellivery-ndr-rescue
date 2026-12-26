@@ -9,7 +9,7 @@ Browser
        └─ /api/*, /health, /ready → Render FastAPI service
                                       ├─ Neon PostgreSQL
                                       ├─ Gemini → Groq → deterministic fallback
-                                      └─ TMS adapter (currently local mock only)
+                                      └─ TMS adapter (Dellivery or local mock)
 ```
 
 The browser uses same-origin relative `/api` paths. `frontend/vercel.json`
@@ -19,10 +19,12 @@ service exists there. The rewrite keeps browser session cookies on the Vercel
 origin. Final Vercel domains, Render service ownership, and actual hosted
 behavior have not been verified.
 
-The application currently has a mock TMS service and the Render Blueprint
-explicitly sets `TMS_USE_MOCK=true`. Do not represent this as an official
-integration. The official TMS provider and authoritative contract are unknown;
-see [OFFICIAL_TMS_INTEGRATION_STATUS.md](OFFICIAL_TMS_INTEGRATION_STATUS.md).
+`TMS_PROVIDER` selects the TMS adapter. The Render Blueprint selects the
+Dellivery adapter with mock mode disabled; `DELLIVERY_TMS_BASE_URL` remains an
+owner-supplied value and no hostname is embedded. Local development and tests
+can use the mock. The adapter is contract-tested with mocked HTTP only; there
+has been no live provider verification. See
+[OFFICIAL_TMS_INTEGRATION_STATUS.md](OFFICIAL_TMS_INTEGRATION_STATUS.md).
 
 The backend uses Gemini as primary and Groq as secondary, followed by the
 deterministic workflow. Render config leaves live LLM traffic disabled. Both
@@ -36,11 +38,10 @@ quotas, spending settings, and live provider behavior remain unverified.
 - Database: PostgreSQL. `DATABASE_URL` is the runtime connection. For Neon,
   `DATABASE_URL_UNPOOLED` is intended for migrations; Neon TLS is enabled by
   `backend/app/core/database.py` when the host ends in `.neon.tech`.
-- Startup currently runs `alembic upgrade head` in the container command.
-  This was verified on one local instance, but simultaneous replicas racing
-  migrations are not verified. Prefer a single pre-deploy migration step on a
-  Render plan that supports it; the current Render Free Blueprint does not
-  establish that release procedure.
+- The backend container starts Uvicorn without applying migrations. Local
+  Compose has a dedicated one-shot migration service. Render Free requires an
+  owner-operated serialized one-off migration before backend startup; that
+  procedure must be approved and verified before release.
 - `/health` checks process health. `/ready` checks database connectivity and
   reports TMS mode. Render's Blueprint uses `/ready` for the backend and
   `/health` for the mock.
@@ -51,8 +52,9 @@ quotas, spending settings, and live provider behavior remain unverified.
 
 ## Release gates
 
-1. Identify and contract-test the official TMS using owner-approved docs and
-   sandbox permissions.
+1. Supply the owner-confirmed Dellivery sandbox URL and authorized credentials;
+   verify assumed response schemas and contract-test the adapter against the
+   authorized sandbox.
 2. Verify provider billing, model access, quotas, and an approved bounded test
    before enabling live AI.
 3. Confirm Neon connection strings, backup/PITR plan, recovery objectives, and

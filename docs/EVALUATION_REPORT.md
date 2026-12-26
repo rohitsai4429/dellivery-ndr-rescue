@@ -61,7 +61,8 @@ authorized and is the current bounded evaluation result.
 
 ## 3. Official TMS Sandbox Evaluation
 - **Status:** `BLOCKED`
-- **Reason:** DNS resolution failed for `d1koyi9gmfyw6w.cloudfront.net`.
+- **Reason:** The owner-confirmed sandbox base URL and authorized credentials
+  have not been supplied; no live request was made.
 - Endpoint-by-endpoint mock and live statuses: [OFFICIAL_TMS_VERIFICATION.md](OFFICIAL_TMS_VERIFICATION.md).
 
 ## 4. Cost Model Formulas & Assumptions

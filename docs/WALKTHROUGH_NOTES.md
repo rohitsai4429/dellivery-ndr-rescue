@@ -73,6 +73,6 @@
 37. **Why separate deterministic 300/300 from live Gemini eval?** Deterministic proves rules/state/safety coverage; live Gemini measures real model latency, error rate, and token cost.
 38. **What general bugs did field-level eval catch?** Tamil `"மதியம்"` mapped to `"evening"`, Hinglish `"dopahar"` missing, and Hindi/Hinglish/Tamil postposition landmarks (`ke paas`, `के पास`, `அருகில்`). Fixing them raised field accuracy from 88.1% to 100.0%.
 39. **How is cost per rescued shipment computed?** `(estimated LLM token cost + WhatsApp message cost + voice cost) / rescue actions` (₹3.71 deterministic, ₹3.94 live Gemini sample — well under ₹10).
-40. **Why is the official TMS marked `BLOCKED`?** Direct read-only check returned DNS resolution failure for `d1koyi9gmfyw6w.cloudfront.net`; we never silently fall back or claim unverified official compatibility.
+40. **Why is the official TMS marked `BLOCKED`?** No owner-confirmed sandbox base URL or authorized credentials have been supplied for live verification; no hostname is hardcoded and the adapter never silently falls back to the mock.
 41. **How are outbound voice calls implemented?** `SimulatedVoiceAdapter` checks opt-out and `reminder_count >= 1`, enforces unique `(conversation_id, call_number)` DB constraint, and logs clearly labeled `simulated: true` timeline events.
 42. **What happens on backend restart mid-conversation?** `recover_stale_work()` marks stale `executing` actions as `uncertain` and clears expired `processing_started_at` leases while preserving encrypted state.

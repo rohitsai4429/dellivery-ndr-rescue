@@ -25,7 +25,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import asc, desc, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -45,7 +45,16 @@ from app.core.session import (
     verify_customer_session_token,
     verify_session_token,
 )
+from app.core.tenant_credentials import get_provisioned_tms_credential
 from app.integrations.tms_client import TMSClient, TMSContractError
+from app.integrations.tms_contract import (
+    NDRCreatedWebhook,
+    SandboxTenantProvisionRequest,
+)
+from app.integrations.tms_registry import (
+    configured_tms_provider,
+    validate_tms_startup_config,
+)
 from app.models.entities import (
     Brand,
     Conversation,
@@ -56,6 +65,7 @@ from app.models.entities import (
     Message,
     Reminder,
     Shipment,
+    TenantTMSCredential,
     TimelineEvent,
     TMSAction,
     TMSWebhookEvent,
@@ -89,6 +99,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    validate_tms_startup_config()
     await recover_stale_work()
     scheduler_task = asyncio.create_task(reminder_scheduler())
     try:
@@ -280,6 +291,16 @@ def require_operations(
 
 
 async def _tenant_tms_credential(db, tenant_id: str) -> str:
+    try:
+        provisioned = await get_provisioned_tms_credential(db, tenant_id)
+    except CredentialConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The tenant TMS credential could not be decrypted",
+        ) from exc
+    if provisioned:
+        return provisioned
+
     conversation = await db.scalar(
         select(Conversation)
         .join(Shipment, Shipment.id == Conversation.shipment_id)
@@ -819,7 +840,10 @@ async def _persist_webhook_event(db, registration, payload: dict) -> bool:
             tenant_id=registration.tenant_id,
             event_hash=event_hash,
             payload=payload,
-            processing_status="awaiting_contract_validation",
+            processing_status=(
+                "pending" if payload.get("event") == "ndr.created"
+                else "awaiting_contract_validation"
+            ),
         )
     )
     try:
@@ -836,6 +860,204 @@ async def _persist_webhook_event(db, registration, payload: dict) -> bool:
             return True
         raise
     return False
+
+
+async def _process_ndr_created_webhook(db, registration, event) -> None:
+    webhook = NDRCreatedWebhook.model_validate(event.payload)
+    credential = await _tenant_tms_credential(db, registration.tenant_id)
+    client = TMSClient(api_key=credential)
+    try:
+        provider_shipment = await client.get_shipment(webhook.data.awb)
+    finally:
+        await client.close()
+
+    brand_name = provider_shipment.get("brand")
+    brand = None
+    if isinstance(brand_name, str) and brand_name.strip():
+        brand = await db.scalar(
+            select(Brand).where(
+                Brand.tenant_id == registration.tenant_id,
+                Brand.name == brand_name.strip(),
+            )
+        )
+        if brand is None:
+            brand = Brand(
+                tenant_id=registration.tenant_id,
+                name=brand_name.strip(),
+                allowed_actions=[
+                    "reschedule",
+                    "update_address",
+                    "confirm_rto",
+                    "switch_prepaid",
+                    "opt_out",
+                ],
+                supported_languages=["en", "hi", "hinglish", "ta"],
+                reminder_interval_minutes=settings.reminder_interval_minutes,
+                messaging_preferences={},
+            )
+            db.add(brand)
+            await db.flush()
+
+    shipment = await db.scalar(
+        select(Shipment)
+        .where(
+            Shipment.tenant_id == registration.tenant_id,
+            Shipment.awb == webhook.data.awb,
+        )
+        .with_for_update()
+    )
+    if shipment is None:
+        customer = provider_shipment.get("customer")
+        preferred_language = (
+            customer.get("preferred_language")
+            if isinstance(customer, dict)
+            else None
+        )
+        reason_code = (
+            provider_shipment.get("reason_code")
+            or webhook.data.reason_code
+            or "UNKNOWN"
+        )
+        shipment = Shipment(
+            tenant_id=registration.tenant_id,
+            awb=webhook.data.awb,
+            brand_id=brand.id if brand else None,
+            ndr_reason=str(reason_code),
+            status="NDR_PENDING",
+            preferred_language=(
+                preferred_language
+                if isinstance(preferred_language, str)
+                else webhook.data.language
+            ),
+            opted_out=bool(provider_shipment.get("opted_out", False)),
+        )
+        db.add(shipment)
+        await db.flush()
+        db.add(
+            TimelineEvent(
+                shipment_id=shipment.id,
+                event_type="NDR_INGESTED",
+                description="NDR shipment ingested from TMS webhook",
+                details={"ndr_reason": shipment.ndr_reason},
+            )
+        )
+    event.processing_status = "processed"
+    await db.commit()
+
+
+async def _record_webhook_processing_failure(db, event, exc) -> bool:
+    status_code = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    if status_code is None and response is not None:
+        status_code = response.status_code
+    retryable = getattr(
+        exc,
+        "retryable",
+        status_code is None or status_code in {408, 429} or status_code >= 500,
+    )
+    event.processing_status = "retryable_failure" if retryable else "failed"
+    await db.commit()
+    return retryable
+
+
+@app.post("/api/operations/tms/provision")
+async def provision_tms_tenant(
+    request: SandboxTenantProvisionRequest,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    if configured_tms_provider() != "dellivery" or settings.tms_use_mock:
+        raise HTTPException(
+            status_code=503,
+            detail="Official Dellivery TMS provisioning is not enabled",
+        )
+    if not settings.dellivery_tms_base_url.strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Dellivery TMS base URL is not configured",
+        )
+    if not settings.dellivery_tms_provisioning_api_key.get_secret_value().strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Dellivery TMS provisioning credential is not configured",
+        )
+
+    request_hash = hashlib.sha256(
+        f"{tenant_id}:{request.name}".encode()
+    ).hexdigest()
+    idempotency_key = hashlib.sha256(
+        f"dellivery-sandbox-tenant:{tenant_id}".encode()
+    ).hexdigest()
+    credential = await db.get(TenantTMSCredential, tenant_id)
+    if credential is not None and credential.request_hash != request_hash:
+        raise HTTPException(
+            status_code=409,
+            detail="A different TMS tenant is already being provisioned for this tenant",
+        )
+    if credential is not None and credential.status == "provisioned":
+        return {
+            "status": "provisioned",
+            "provider_tenant_id": credential.provider_tenant_id,
+        }
+    if credential is None:
+        credential = TenantTMSCredential(
+            tenant_id=tenant_id,
+            request_hash=request_hash,
+            idempotency_key=idempotency_key,
+            status="provisioning",
+        )
+        db.add(credential)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            credential = await db.get(TenantTMSCredential, tenant_id)
+            if credential is None:
+                raise
+            if credential.request_hash != request_hash:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A different TMS tenant is already being provisioned for this tenant",
+                )
+            if credential.status == "provisioned":
+                return {
+                    "status": "provisioned",
+                    "provider_tenant_id": credential.provider_tenant_id,
+                }
+
+    credential.status = "provisioning"
+    await db.commit()
+    try:
+        result = await TMSClient.create_sandbox_tenant(
+            request.name,
+            idempotency_key=credential.idempotency_key,
+        )
+        api_key = result.api_key.get_secret_value()
+        if not api_key.strip() or result.simulated:
+            raise TMSContractError(
+                "TMS returned an unusable or simulated sandbox tenant"
+            )
+        encrypted_api_key = encrypt_credential(api_key)
+    except (httpx.HTTPError, ValueError, CredentialConfigurationError) as exc:
+        credential.status = "uncertain"
+        await db.commit()
+        logger.warning(
+            "Dellivery sandbox tenant provisioning failed (%s)",
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Dellivery sandbox tenant provisioning could not be confirmed",
+        ) from exc
+
+    credential.provider_tenant_id = result.tenant_id
+    credential.encrypted_api_key = encrypted_api_key
+    credential.status = "provisioned"
+    await db.commit()
+    return {
+        "status": "provisioned",
+        "provider_tenant_id": credential.provider_tenant_id,
+    }
 
 
 def _get_demo_tms_key() -> str:
@@ -934,6 +1156,7 @@ async def readiness_check():
         "status": "ready",
         "database": "connected",
         "tms_mode": "mock" if settings.tms_use_mock else "official",
+        "tms_provider": configured_tms_provider(),
     }
 
 
@@ -1634,10 +1857,64 @@ async def receive_tms_webhook(
         raise HTTPException(status_code=400, detail="Webhook payload must be JSON") from exc
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Webhook event must be a JSON object")
+    is_ndr_created = payload.get("event") == "ndr.created"
+    if is_ndr_created:
+        try:
+            NDRCreatedWebhook.model_validate(payload)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="ndr.created webhook payload is invalid",
+            ) from exc
     try:
         duplicate = await _persist_webhook_event(db, registration, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Webhook payload is not valid JSON") from exc
+    processing_status = None
+    if is_ndr_created:
+        event_hash = hashlib.sha256(
+            json.dumps(
+                payload,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        event = await db.scalar(
+            select(TMSWebhookEvent)
+            .where(
+                TMSWebhookEvent.webhook_id == registration.id,
+                TMSWebhookEvent.event_hash == event_hash,
+            )
+            .with_for_update()
+        )
+        if event is None:
+            raise HTTPException(
+                status_code=500,
+                detail="Webhook event could not be loaded after persistence",
+            )
+        if event.processing_status in {"pending", "retryable_failure"}:
+            try:
+                await _process_ndr_created_webhook(db, registration, event)
+            except (httpx.HTTPError, HTTPException, CredentialConfigurationError) as exc:
+                if await _record_webhook_processing_failure(db, event, exc):
+                    raise HTTPException(
+                        status_code=503,
+                        detail="TMS webhook event processing is temporarily unavailable",
+                    ) from exc
+                processing_status = "failed"
+            else:
+                processing_status = "processed"
+        else:
+            processing_status = event.processing_status
+        if processing_status == "failed":
+            logger.warning("TMS ndr.created webhook processing failed")
+        return {
+            "accepted": True,
+            "duplicate": duplicate,
+            "processing_status": processing_status,
+        }
     return {"accepted": True, "duplicate": duplicate}
 
 
@@ -2049,25 +2326,32 @@ async def start_shipment_conversation(
         raise HTTPException(404, "Shipment not found")
     if shipment.opted_out:
         raise HTTPException(409, "Customer has opted out of outreach")
-    # Reuse stored encrypted TMS credential from prior conversation on this tenant
-    prior_conv = await db.scalar(
-        select(Conversation)
-        .join(Shipment, Shipment.id == Conversation.shipment_id)
-        .where(
-            Shipment.tenant_id == tenant_id,
-            Conversation.encrypted_tms_credential.is_not(None),
+    try:
+        credential = await get_provisioned_tms_credential(db, tenant_id)
+    except CredentialConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="The tenant TMS credential could not be decrypted",
+        ) from exc
+    if not credential:
+        # Retain credentials from conversations created before provisioning storage.
+        prior_conv = await db.scalar(
+            select(Conversation)
+            .join(Shipment, Shipment.id == Conversation.shipment_id)
+            .where(
+                Shipment.tenant_id == tenant_id,
+                Conversation.encrypted_tms_credential.is_not(None),
+            )
+            .order_by(desc(Conversation.created_at))
+            .limit(1)
         )
-        .order_by(desc(Conversation.created_at))
-        .limit(1)
-    )
-    credential = None
-    if prior_conv and prior_conv.encrypted_tms_credential:
-        try:
-            candidate = decrypt_credential(prior_conv.encrypted_tms_credential)
-            if tenant_fingerprint(candidate) == tenant_id:
-                credential = candidate
-        except CredentialConfigurationError:
-            credential = None
+        if prior_conv and prior_conv.encrypted_tms_credential:
+            try:
+                candidate = decrypt_credential(prior_conv.encrypted_tms_credential)
+                if tenant_fingerprint(candidate) == tenant_id:
+                    credential = candidate
+            except CredentialConfigurationError:
+                credential = None
     if not credential and settings.demo_tms_api_key:
         try:
             if tenant_fingerprint(settings.demo_tms_api_key) == tenant_id:
@@ -2081,7 +2365,7 @@ async def start_shipment_conversation(
         )
     try:
         conversation_id, messages = await conversation_service.initialize(
-            shipment.awb, credential
+            shipment.awb, credential, tenant_id=tenant_id
         )
     except httpx.HTTPError as exc:
         raise HTTPException(502, "TMS shipment lookup failed") from exc
@@ -3079,14 +3363,18 @@ async def system_health(
         )
     ).scalars().all()
 
-    # Check active mock TMS health without leaking credentials
-    mock_status = "unknown"
-    try:
-        async with httpx.AsyncClient(timeout=3) as client:
-            r = await client.get(f"{settings.tms_mock_url.rstrip('/')}/health")
-            mock_status = "healthy" if r.status_code == 200 else f"http_{r.status_code}"
-    except httpx.HTTPError:
-        mock_status = "unreachable"
+    tms_provider = configured_tms_provider()
+    mock_status = "not_used"
+    if tms_provider == "mock":
+        mock_status = "unknown"
+        try:
+            async with httpx.AsyncClient(timeout=3) as client:
+                r = await client.get(f"{settings.tms_mock_url.rstrip('/')}/health")
+                mock_status = (
+                    "healthy" if r.status_code == 200 else f"http_{r.status_code}"
+                )
+        except httpx.HTTPError:
+            mock_status = "unreachable"
 
     key_count = len(settings.evaluation_credential_encryption_keys) or (
         1 if settings.evaluation_credential_encryption_key else 0
@@ -3098,12 +3386,13 @@ async def system_health(
         "version": settings.app_version,
         "environment": settings.app_env,
         "database_connected": db_connected,
-        "active_tms_provider": "mock" if settings.tms_use_mock else "official",
+        "active_tms_provider": tms_provider,
         "mock_tms_status": mock_status,
-        "official_sandbox_status": "BLOCKED",
+        "official_sandbox_status": "not_verified",
         "official_sandbox_note": (
-            "DNS resolution failed for d1koyi9gmfyw6w.cloudfront.net; "
-            "mock integration is NOT verified official connectivity."
+            "This health check does not make live TMS requests. Configure the "
+            "owner-confirmed DELLIVERY_TMS_BASE_URL and run the guarded sandbox "
+            "verification before claiming live connectivity."
         ),
         "llm_provider": llm_snapshot["primary_provider"],
         "llm_model": settings.effective_gemini_model,

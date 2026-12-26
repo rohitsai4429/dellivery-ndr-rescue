@@ -1,11 +1,33 @@
 import json
 import uuid
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 import respx
+from pydantic import SecretStr
 
-from app.integrations.tms_client import TMSClient, TMSContractError
+from app.integrations.tms_client import (
+    TMSClient,
+    TMSContractError,
+)
+from app.integrations.tms_contract import TMSAuthenticationError, TMSUnavailableError
+
+
+def _valid_reattempt_date() -> str:
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    if today.weekday() == 6:
+        today += timedelta(days=1)
+    return today.isoformat()
+
+
+def _configure_dellivery(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "tms_provider", "dellivery")
+    monkeypatch.setattr(settings, "tms_use_mock", False)
+    monkeypatch.setattr(settings, "dellivery_tms_base_url", "https://tms.example.test")
 
 
 def test_empty_explicit_api_key_does_not_fall_back_to_global_key(monkeypatch):
@@ -32,7 +54,8 @@ async def test_render_internal_mock_hostport_gets_http_scheme(monkeypatch):
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_retry_after_server_failure():
+async def test_retry_after_server_failure(monkeypatch):
+    _configure_dellivery(monkeypatch)
     client = TMSClient(api_key="retry-test")
 
     route = respx.get(f"{client.base_url}/v1/shipments/TEST001").mock(
@@ -54,7 +77,8 @@ async def test_retry_after_server_failure():
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_lost_write_response():
+async def test_lost_write_response(monkeypatch):
+    _configure_dellivery(monkeypatch)
     client = TMSClient(api_key="lost-response-test")
     key = str(uuid.uuid4())
 
@@ -76,7 +100,7 @@ async def test_lost_write_response():
             awb="TEST002",
             action="reschedule",
             payload={
-                "delivery_date": "2026-12-23",
+                "delivery_date": _valid_reattempt_date(),
                 "slot": "morning",
             },
             idempotency_key=key,
@@ -89,8 +113,8 @@ async def test_lost_write_response():
             assert call.request.headers["Idempotency-Key"] == key
             assert call.request.headers["Authorization"] == "Bearer lost-response-test"
             assert call.request.read() == (
-                b'{"date":"2026-12-23","slot":"morning",'
-                b'"note":"Customer-confirmed reattempt"}'
+                f'{{"date":"{_valid_reattempt_date()}","slot":"morning",'.encode()
+                + b'"note":"Customer-confirmed reattempt"}'
             )
 
     finally:
@@ -136,6 +160,8 @@ async def test_write_requires_idempotency_key():
 @respx.mock
 async def test_ndr_pagination_uses_official_parameters_and_next_page(monkeypatch):
     from app.integrations import tms_client
+
+    _configure_dellivery(monkeypatch)
 
     async def no_wait(_delay):
         return None
@@ -185,6 +211,7 @@ async def test_ndr_pagination_uses_official_parameters_and_next_page(monkeypatch
 async def test_retry_after_is_respected_for_rate_limit(monkeypatch):
     from app.integrations import tms_client
 
+    _configure_dellivery(monkeypatch)
     delays = []
 
     async def capture_wait(delay):
@@ -284,11 +311,16 @@ async def test_timeline_is_read_from_shipment_response():
 )
 @respx.mock
 async def test_action_payloads_match_official_contract(
+    monkeypatch,
     action,
     payload,
     path,
     provider_payload,
 ):
+    _configure_dellivery(monkeypatch)
+    if action == "reschedule":
+        payload = {**payload, "delivery_date": _valid_reattempt_date()}
+        provider_payload = {**provider_payload, "date": payload["delivery_date"]}
     client = TMSClient(api_key="action-contract-test")
     route = respx.post(f"{client.base_url}/v1/shipments/TEST006{path}").mock(
         return_value=httpx.Response(204)
@@ -312,7 +344,8 @@ async def test_action_payloads_match_official_contract(
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_webhook_registration_sends_only_url_and_idempotency_key():
+async def test_webhook_registration_sends_only_url_and_idempotency_key(monkeypatch):
+    _configure_dellivery(monkeypatch)
     client = TMSClient(api_key="webhook-contract-test")
     route = respx.post(f"{client.base_url}/v1/webhooks").mock(
         return_value=httpx.Response(204)
@@ -333,23 +366,32 @@ async def test_webhook_registration_sends_only_url_and_idempotency_key():
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_sandbox_tenant_creation_does_not_send_bearer_auth():
+async def test_sandbox_tenant_creation_uses_configured_bearer_auth(monkeypatch):
     from app.core.config import settings
 
+    _configure_dellivery(monkeypatch)
+    monkeypatch.setattr(
+        settings,
+        "dellivery_tms_provisioning_api_key",
+        SecretStr("sandbox-provisioner-test-key"),
+    )
     route = respx.post(
-        f"{settings.tms_mock_url.rstrip('/')}/v1/sandbox/tenants"
+        f"{settings.dellivery_tms_base_url.rstrip('/')}/v1/sandbox/tenants"
     ).mock(return_value=httpx.Response(201, json={"api_key": "mock-tenant-key"}))
-    result = await TMSClient.create_sandbox_tenant("integration-test")
-    assert result == {"api_key": "mock-tenant-key"}
+    result = await TMSClient.create_sandbox_tenant(
+        "integration-test", "sandbox-tenant-idempotency-key"
+    )
+    assert result.api_key.get_secret_value() == "mock-tenant-key"
     request = route.calls[0].request
-    assert "Authorization" not in request.headers
-    assert request.headers["Idempotency-Key"]
+    assert request.headers["Authorization"] == "Bearer sandbox-provisioner-test-key"
+    assert request.headers["Idempotency-Key"] == "sandbox-tenant-idempotency-key"
     assert json.loads(request.content) == {"name": "integration-test"}
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_sandbox_ndr_creation_uses_bearer_and_idempotency():
+async def test_sandbox_ndr_creation_uses_bearer_and_idempotency(monkeypatch):
+    _configure_dellivery(monkeypatch)
     client = TMSClient(api_key="sandbox-ndr-test")
     route = respx.post(f"{client.base_url}/v1/sandbox/ndr").mock(
         return_value=httpx.Response(
@@ -393,5 +435,93 @@ async def test_official_mode_never_falls_back_to_mock(monkeypatch):
         assert shipment["status"] == "in_transit"
         assert official.call_count == 1
         assert client.base_url == "https://official.example.test"
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_dellivery_normalizes_auth_and_retries_with_bounded_backoff(monkeypatch):
+    from app.core.config import settings
+    from app.integrations import tms_client
+
+    _configure_dellivery(monkeypatch)
+    monkeypatch.setattr(settings, "tms_max_retries", 2)
+    delays = []
+
+    async def capture_wait(delay):
+        delays.append(delay)
+
+    monkeypatch.setattr(tms_client.asyncio, "sleep", capture_wait)
+    monkeypatch.setattr(tms_client.random, "uniform", lambda _low, _high: 0.25)
+    client = TMSClient(api_key="secret-test-token")
+    retry_route = respx.get(
+        f"{client.base_url}/v1/shipments/TEST008"
+    ).mock(
+        side_effect=[
+            httpx.Response(503),
+            httpx.Response(500),
+            httpx.Response(200, json={"awb": "TEST008", "status": "open"}),
+        ]
+    )
+    auth_route = respx.get(
+        f"{client.base_url}/v1/shipments/TEST009"
+    ).mock(return_value=httpx.Response(401))
+    try:
+        assert (await client.get_shipment("TEST008"))["awb"] == "TEST008"
+        assert retry_route.call_count == 3
+        assert delays == [1.25, 2.25]
+        assert all(
+            call.request.headers["Authorization"] == "Bearer secret-test-token"
+            for call in retry_route.calls
+        )
+
+        with pytest.raises(TMSAuthenticationError) as error:
+            await client.get_shipment("TEST009")
+        assert auth_route.call_count == 1
+        assert "secret-test-token" not in str(error.value)
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_dellivery_timeout_is_normalized_and_reattempt_is_validated(monkeypatch):
+    from app.core.config import settings
+
+    _configure_dellivery(monkeypatch)
+    monkeypatch.setattr(settings, "tms_max_retries", 0)
+    monkeypatch.setattr(settings, "tms_timeout_seconds", 3.5)
+    client = TMSClient(api_key="timeout-test")
+    shipment_route = respx.get(
+        f"{client.base_url}/v1/shipments/TIMEOUT"
+    ).mock(side_effect=httpx.ConnectTimeout("private transport detail"))
+    action_route = respx.post(
+        f"{client.base_url}/v1/shipments/TEST010/reattempt"
+    ).mock(return_value=httpx.Response(204))
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    invalid_dates = (
+        (today + timedelta(days=4)).isoformat(),
+        (
+            today
+            + timedelta(days=(6 - today.weekday()) % 7)
+        ).isoformat(),
+    )
+    try:
+        assert client.client.timeout.read == 3.5
+        with pytest.raises(TMSUnavailableError) as error:
+            await client.get_shipment("TIMEOUT")
+        assert shipment_route.call_count == 1
+        assert "private transport detail" not in str(error.value)
+
+        for delivery_date in invalid_dates:
+            with pytest.raises(ValueError, match="business validation"):
+                await client.execute_action(
+                    awb="TEST010",
+                    action="reschedule",
+                    payload={"delivery_date": delivery_date, "slot": "morning"},
+                    idempotency_key=f"invalid-date-{delivery_date}",
+                )
+        assert action_route.call_count == 0
     finally:
         await client.close()

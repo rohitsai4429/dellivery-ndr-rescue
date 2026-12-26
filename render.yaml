@@ -30,23 +30,20 @@ services:
         sync: false
       - key: DATABASE_URL_UNPOOLED
         sync: false
-      - key: TMS_BASE_URL
+      - key: DELLIVERY_TMS_BASE_URL
         sync: false
-      - key: TMS_API_KEY
+      - key: DELLIVERY_TMS_PROVISIONING_API_KEY
         sync: false
       - key: TMS_PROVIDER
-        value: mock
+        value: dellivery
       - key: TMS_USE_MOCK
-        value: "true"
-      - key: TMS_MOCK_URL
-        fromService:
-          type: web
-          name: dellivery-ndr-rescue-mock
-          property: hostport
+        value: "false"
       - key: TMS_RATE_LIMIT
         value: "30"
       - key: TMS_MAX_RETRIES
         value: "3"
+      - key: TMS_TIMEOUT_SECONDS
+        value: "15"
       - key: ENABLE_EVAL_ENDPOINTS
         value: "false"
       - key: ENABLE_DEMO_MODE

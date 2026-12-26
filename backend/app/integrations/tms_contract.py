@@ -11,9 +11,10 @@ import hashlib
 import hmac
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class TMSModel(BaseModel):
@@ -107,6 +108,37 @@ class ActionResult(TMSModel):
     provider_reference: str | None = None
 
 
+class ReattemptPayload(BaseModel):
+    date: date
+    slot: Literal["morning", "afternoon", "evening"]
+    note: str
+
+
+class AddressUpdatePayload(BaseModel):
+    line1: str = Field(min_length=3)
+    landmark: str = Field(min_length=2)
+    city: str = Field(min_length=2)
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+
+
+class PaymentModePayload(BaseModel):
+    mode: Literal["prepaid"] = "prepaid"
+
+
+class RTOPayload(BaseModel):
+    reason: str = Field(min_length=1)
+
+
+class EmptyWritePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SandboxNDRPayload(BaseModel):
+    reason_code: str = Field(min_length=1, max_length=100)
+    language: str = Field(min_length=1, max_length=20)
+    customer_name: str = Field(min_length=1, max_length=150)
+
+
 class WebhookRegistrationRequest(TMSModel):
     url: str
     idempotency_key: str
@@ -117,6 +149,50 @@ class WebhookRegistrationResult(TMSModel):
     provider_reference: str | None = None
 
 
+class SandboxTenantProvisionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name:
+            raise ValueError("Tenant name must not be blank")
+        return name
+
+
+class SandboxTenantProvisionResponse(BaseModel):
+    tenant_id: str | None = None
+    name: str | None = None
+    api_key: SecretStr
+    simulated: bool = False
+
+    model_config = ConfigDict(extra="allow")
+
+
+class NDRCreatedWebhookData(BaseModel):
+    awb: str = Field(min_length=1, max_length=100)
+    reason_code: str | None = None
+    language: str | None = None
+
+    @field_validator("awb")
+    @classmethod
+    def normalize_awb(cls, value: str) -> str:
+        awb = value.strip()
+        if not awb:
+            raise ValueError("AWB must not be blank")
+        return awb
+
+    model_config = ConfigDict(extra="allow")
+
+
+class NDRCreatedWebhook(BaseModel):
+    event: Literal["ndr.created"]
+    data: NDRCreatedWebhookData
+
+    model_config = ConfigDict(extra="allow")
+
+
 class WebhookVerification(TMSModel):
     verified: bool
     mechanism: str
@@ -124,7 +200,7 @@ class WebhookVerification(TMSModel):
     reason: str | None = None
 
 
-class TMSProviderError(RuntimeError):
+class TMSProviderError(httpx.HTTPError):
     """Normalized provider failure; never include credentials or raw PII."""
 
     def __init__(
@@ -165,8 +241,15 @@ class TMSRateLimitError(TMSProviderError):
 
 
 class TMSUnavailableError(TMSProviderError):
-    def __init__(self, message: str = "TMS is temporarily unavailable"):
-        super().__init__("unavailable", message, retryable=True)
+    def __init__(
+        self,
+        message: str = "TMS is temporarily unavailable",
+        *,
+        status_code: int | None = None,
+    ):
+        super().__init__(
+            "unavailable", message, retryable=True, status_code=status_code
+        )
 
 
 class TMSContractError(TMSProviderError):

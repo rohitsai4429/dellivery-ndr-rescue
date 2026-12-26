@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from importlib.metadata import entry_points
 from typing import Any
+from urllib.parse import urlparse
 
 from app.core.config import settings
 from app.integrations.tms_contract import TMSAdapter
@@ -21,7 +22,11 @@ _entrypoints_loaded = False
 
 def register_tms_adapter(name: str, factory: AdapterFactory) -> None:
     normalized = name.strip().lower()
-    if not normalized or normalized in {"mock", "legacy-http-contract"}:
+    if not normalized or normalized in {
+        "mock",
+        "legacy-http-contract",
+        "dellivery",
+    }:
         raise ValueError("Provider name is empty or reserved")
     if normalized in _factories:
         raise ValueError(f"TMS adapter is already registered: {normalized}")
@@ -35,7 +40,7 @@ def _load_entrypoints() -> None:
     _entrypoints_loaded = True
     for entrypoint in entry_points(group="dellivery.tms_adapters"):
         name = entrypoint.name.strip().lower()
-        if name and name not in {"mock", "legacy-http-contract"}:
+        if name and name not in {"mock", "legacy-http-contract", "dellivery"}:
             _factories.setdefault(name, entrypoint.load())
 
 
@@ -49,7 +54,7 @@ def configured_tms_provider() -> str:
 
 def is_tms_adapter_registered(name: str) -> bool:
     normalized = name.strip().lower()
-    if normalized in {"mock", "legacy-http-contract"}:
+    if normalized in {"mock", "legacy-http-contract", "dellivery"}:
         return True
     _load_entrypoints()
     return normalized in _factories
@@ -57,7 +62,9 @@ def is_tms_adapter_registered(name: str) -> bool:
 
 def registered_tms_adapters() -> tuple[str, ...]:
     _load_entrypoints()
-    return tuple(sorted({"mock", "legacy-http-contract", *_factories.keys()}))
+    return tuple(
+        sorted({"mock", "legacy-http-contract", "dellivery", *_factories.keys()})
+    )
 
 
 def validate_tms_startup_config() -> str:
@@ -75,6 +82,15 @@ def validate_tms_startup_config() -> str:
             raise RuntimeError(
                 f"Production startup refused: TMS adapter is not installed: {provider}"
             )
+    if provider == "dellivery":
+        base_url = settings.dellivery_tms_base_url.strip()
+        parsed_url = urlparse(base_url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+            raise RuntimeError(
+                "Dellivery TMS selected but DELLIVERY_TMS_BASE_URL is not a valid URL"
+            )
+        if settings.app_env.strip().lower() in {"prod", "production"} and parsed_url.scheme != "https":
+            raise RuntimeError("Production Dellivery TMS base URL must use HTTPS")
     return provider
 
 
@@ -96,6 +112,13 @@ def create_tms_adapter(
             _bearer_auth=bearer_auth,
             provider_name=provider,
         )
+
+    if provider == "dellivery":
+        if settings.tms_use_mock:
+            raise RuntimeError("TMS_PROVIDER=dellivery conflicts with TMS_USE_MOCK=true")
+        from app.integrations.tms_client import DelliveryTMSAdapter
+
+        return DelliveryTMSAdapter(api_key=api_key)
 
     _load_entrypoints()
     factory = _factories.get(provider)

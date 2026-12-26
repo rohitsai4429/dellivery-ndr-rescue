@@ -29,7 +29,7 @@ include OTPs, credentials, raw customer PII, or provider secrets in reports.
 | Human takeover/resumption | Human takeover blocks AI; explicit operator resume restores automated processing. | Existing local conversation tests; hosted run pending. |
 | STOP enforcement | STOP is processed before LLM/actions, persists opt-out and suppresses later automated sends. | Local safety tests; no external messaging adapter proof. |
 | Official TMS read/write | Retrieval, each action, pagination, errors, idempotency and state reconciliation. | **BLOCKED**; needs vendor docs and authorized sandbox. |
-| Webhook processing | Valid signature, invalid signature, duplicate, replay, retry, unknown event quarantine. | Mock/local contract only; official signature/event contract missing. |
+| Webhook processing | Callback token validation, duplicate delivery, retry after provider lookup failure, and unknown event quarantine. | Local tests cover implemented behavior; official event schema and delivery guarantees remain unverified. No signature format is assumed. |
 | Tenant isolation | A second tenant cannot list/read/change first tenant's customer, shipment, chat, or webhook event. | Local route/schema tests; official TMS tenant semantics and hosted Neon test pending. |
 | Database migration/recovery | Clean migration; backup restore to isolated DB; compare schema/counts and encrypted data. | Local clean migration and prior local restore evidence recorded in `PRODUCTION_DATABASE_RECOVERY.md`; Neon PITR pending. |
 | Multiple backend instances | Shared login limit; duplicate webhook/work scheduling; provider and pool behavior. | Two-process limiter test previously evidenced; repeat on isolated DB; hosted replica test pending. |

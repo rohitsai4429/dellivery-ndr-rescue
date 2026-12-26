@@ -14,17 +14,30 @@ from app.integrations.rate_limiter import RateLimiter
 from app.integrations.tms_contract import (
     ActionResult,
     AddressChange,
+    AddressUpdatePayload,
     DeliveryAttempt,
+    EmptyWritePayload,
     NDREvent,
     NDRQuery,
     Page,
+    PaymentModePayload,
     PrepaidConversion,
+    ReattemptPayload,
     RescheduleRequest,
     RTOConfirmation,
+    RTOPayload,
+    SandboxNDRPayload,
+    SandboxTenantProvisionRequest,
+    SandboxTenantProvisionResponse,
     Serviceability,
     Shipment,
     StatusUpdate,
+    TMSAuthenticationError,
     TMSContractError,
+    TMSNotFoundError,
+    TMSProviderError,
+    TMSRateLimitError,
+    TMSUnavailableError,
     TMSUnsupportedOperation,
     WebhookRegistrationRequest,
     WebhookRegistrationResult,
@@ -53,8 +66,14 @@ class MockTMSAdapter:
         configured_base_url = (
             settings.tms_mock_url
             if self.provider_name == "mock"
-            else settings.tms_base_url
+            else (
+                settings.dellivery_tms_base_url
+                if self.provider_name == "dellivery"
+                else settings.tms_base_url
+            )
         ).rstrip("/")
+        if not configured_base_url:
+            raise ValueError("TMS base URL is not configured")
         self.base_url = (
             configured_base_url
             if "://" in configured_base_url
@@ -77,26 +96,19 @@ class MockTMSAdapter:
             headers=headers,
         )
 
-    @classmethod
     async def create_sandbox_tenant(
-        cls,
+        self,
         name: str,
-        idempotency_key: str | None = None,
-    ) -> dict:
-        bootstrap_client = cls(
-            api_key="sandbox-tenant-bootstrap",
-            _bearer_auth=False,
+        idempotency_key: str,
+    ) -> SandboxTenantProvisionResponse:
+        request = SandboxTenantProvisionRequest(name=name)
+        result = await self.request(
+            "POST",
+            "/v1/sandbox/tenants",
+            json=request.model_dump(),
+            idempotency_key=idempotency_key,
         )
-        try:
-            return await bootstrap_client.request(
-                "POST",
-                "/v1/sandbox/tenants",
-                json={"name": name},
-                idempotency_key=idempotency_key
-                or hashlib.sha256(name.encode("utf-8")).hexdigest(),
-            )
-        finally:
-            await bootstrap_client.close()
+        return SandboxTenantProvisionResponse.model_validate(result)
 
     @staticmethod
     def _retry_after_seconds(value: str | None) -> float | None:
@@ -123,7 +135,7 @@ class MockTMSAdapter:
         **kwargs,
     ) -> dict:
         method = method.upper()
-        if method == "POST" and not idempotency_key:
+        if method not in {"GET", "HEAD", "OPTIONS"} and not idempotency_key:
             raise ValueError("Write requests require an idempotency key")
 
         headers = dict(kwargs.pop("headers", {}))
@@ -133,7 +145,7 @@ class MockTMSAdapter:
         max_attempts = settings.tms_max_retries + 1
         for attempt in range(max_attempts):
             await self.limiter.acquire()
-            delay = min(2**attempt, 30) + random.uniform(0, 0.5)
+            delay = min(30, min(2**attempt, 30) + random.uniform(0, 0.5))
             try:
                 response = await self.client.request(
                     method,
@@ -146,8 +158,10 @@ class MockTMSAdapter:
                         response.headers.get("Retry-After")
                     )
                     if retry_after is not None:
-                        delay = max(delay, retry_after)
+                        delay = min(60, max(delay, retry_after))
                 elif response.status_code < 500:
+                    if response.is_error and self.provider_name == "dellivery":
+                        self._raise_normalized_error(response)
                     response.raise_for_status()
                     if not parse_json:
                         return {}
@@ -166,14 +180,36 @@ class MockTMSAdapter:
                     return payload
 
                 if attempt == max_attempts - 1:
+                    if self.provider_name == "dellivery":
+                        self._raise_normalized_error(response)
                     response.raise_for_status()
-            except httpx.TransportError:
+            except httpx.TransportError as exc:
                 if attempt == max_attempts - 1:
+                    if self.provider_name == "dellivery":
+                        raise TMSUnavailableError() from exc
                     raise
 
             await asyncio.sleep(delay)
 
         raise RuntimeError("TMS request retries were exhausted")
+
+    def _raise_normalized_error(self, response: httpx.Response) -> None:
+        status_code = response.status_code
+        if status_code in {401, 403}:
+            raise TMSAuthenticationError()
+        if status_code == 404:
+            raise TMSNotFoundError()
+        if status_code == 429:
+            raise TMSRateLimitError(
+                self._retry_after_seconds(response.headers.get("Retry-After"))
+            )
+        if status_code >= 500 or status_code == 408:
+            raise TMSUnavailableError(status_code=status_code)
+        raise TMSProviderError(
+            "request_rejected",
+            f"TMS rejected the request (HTTP {status_code})",
+            status_code=status_code,
+        )
 
     async def get_shipment(self, awb: str) -> dict:
         shipment = await self.request(
@@ -289,14 +325,15 @@ class MockTMSAdapter:
         customer_name: str,
         idempotency_key: str,
     ) -> dict:
+        request = SandboxNDRPayload(
+            reason_code=reason_code,
+            language=language,
+            customer_name=customer_name,
+        )
         return await self.request(
             "POST",
             "/v1/sandbox/ndr",
-            json={
-                "reason_code": reason_code,
-                "language": language,
-                "customer_name": customer_name,
-            },
+            json=request.model_dump(),
             idempotency_key=idempotency_key,
         )
 
@@ -307,29 +344,39 @@ class MockTMSAdapter:
         payload: dict,
         idempotency_key: str,
     ) -> dict:
+        from app.agents.validators import business_validator
+
+        validation = business_validator.validate(action, payload)
+        if not validation.valid:
+            raise ValueError(
+                "TMS action failed business validation: "
+                + "; ".join(validation.errors or validation.missing_fields)
+            )
         awb_path = f"/v1/shipments/{quote(awb, safe='')}"
         if action == "reschedule":
             path = f"{awb_path}/reattempt"
-            body = {
-                "date": payload["delivery_date"],
-                "slot": payload["slot"],
-                "note": payload.get("note", "Customer-confirmed reattempt"),
-            }
+            body = ReattemptPayload(
+                date=payload["delivery_date"],
+                slot=payload["slot"],
+                note=payload.get("note", "Customer-confirmed reattempt"),
+            ).model_dump(mode="json")
         elif action == "update_address":
             path = f"{awb_path}/address"
-            body = {
-                key: payload[key]
-                for key in ("line1", "landmark", "city", "pincode")
-            }
+            body = AddressUpdatePayload.model_validate(
+                {
+                    key: payload[key]
+                    for key in ("line1", "landmark", "city", "pincode")
+                }
+            ).model_dump()
         elif action == "switch_prepaid":
             path = f"{awb_path}/payment-mode"
-            body = {"mode": "prepaid"}
+            body = PaymentModePayload().model_dump()
         elif action == "confirm_rto":
             path = f"{awb_path}/rto"
-            body = {"reason": payload["reason"]}
+            body = RTOPayload(reason=payload["reason"]).model_dump()
         elif action == "opt_out":
             path = f"{awb_path}/opt-out"
-            body = {}
+            body = EmptyWritePayload().model_dump()
         else:
             raise ValueError("Unsupported action")
 
@@ -338,9 +385,10 @@ class MockTMSAdapter:
             path,
             json=body,
             idempotency_key=idempotency_key,
-            parse_json=False,
         )
-        return {"success": True, **response}
+        return ActionResult.model_validate({"success": True, **response}).model_dump(
+            exclude_none=True
+        )
 
     # Provider-neutral typed operations. Legacy dict methods above remain for
     # existing application callers and scripts while new adapters implement
@@ -462,6 +510,11 @@ class MockTMSAdapter:
         await self.client.aclose()
 
 
+class DelliveryTMSAdapter(MockTMSAdapter):
+    def __init__(self, api_key: str | None = None):
+        super().__init__(api_key=api_key, provider_name="dellivery")
+
+
 class TMSClient:
     """Backwards-compatible façade over the configured provider adapter."""
 
@@ -478,17 +531,19 @@ class TMSClient:
 
     @classmethod
     async def create_sandbox_tenant(
-        cls, name: str, idempotency_key: str | None = None
-    ) -> dict:
-        client = cls(api_key="sandbox-tenant-bootstrap", _bearer_auth=False)
+        cls, name: str, idempotency_key: str
+    ) -> SandboxTenantProvisionResponse:
+        provisioning_key = (
+            settings.dellivery_tms_provisioning_api_key.get_secret_value()
+        )
+        if not provisioning_key.strip():
+            raise ValueError("Dellivery TMS provisioning credential is not configured")
+        client = cls(api_key=provisioning_key)
         try:
-            return await client.request(
-                "POST",
-                "/v1/sandbox/tenants",
-                json={"name": name},
-                idempotency_key=idempotency_key
-                or hashlib.sha256(name.encode("utf-8")).hexdigest(),
-            )
+            method = getattr(client._adapter, "create_sandbox_tenant", None)
+            if method is None:
+                raise TMSUnsupportedOperation("create_sandbox_tenant")
+            return await method(name, idempotency_key)
         finally:
             await client.close()
 

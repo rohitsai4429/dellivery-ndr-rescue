@@ -15,7 +15,7 @@ jobs:
     env:
       UV_LINK_MODE: copy
       DATABASE_URL: postgresql+asyncpg://postgres:password@localhost:5432/dellivery
-      TMS_BASE_URL: https://d1koyi9gmfyw6w.cloudfront.net
+      TMS_PROVIDER: mock
       TMS_USE_MOCK: "true"
       ENABLE_EVAL_ENDPOINTS: "false"
     steps:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: Vitest unit tests

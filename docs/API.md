@@ -5,9 +5,12 @@
 
 ## Dellivery TMS provider adapter
 
-The provider client selects exactly one configured provider:
-`TMS_USE_MOCK=true` uses the local mock; `false` uses `TMS_BASE_URL`. Errors
-from the selected provider are surfaced and never trigger a mock fallback.
+The provider client selects one provider using `TMS_PROVIDER`.
+`TMS_PROVIDER=dellivery` uses `DELLIVERY_TMS_BASE_URL`; the hostname must be
+provided by the TMS owner and is intentionally not defaulted. `TMS_PROVIDER=mock`
+is for local development and tests. The legacy provider uses `TMS_BASE_URL`.
+Production startup rejects mock mode. Errors from the selected provider are
+surfaced and never trigger a mock fallback.
 
 Authenticated calls use `Authorization: Bearer <key>`. NDR requests use
 `status=open|closed`, `page`, `per_page` (maximum 50), and optional `awb`.
@@ -31,9 +34,10 @@ response shape is reported as a provider contract error and blocks address
 confirmation. No payment-link support is assumed.
 
 The guarded [official sandbox verification runner](../scripts/verify_official_tms.py)
-uses the local `TMS_API_KEY` without printing it and is restricted to the
-official base URL. It is read-only by default; `--allow-writes` is required
-for synthetic NDRs and test actions. See
+requires an owner-confirmed `DELLIVERY_TMS_BASE_URL` and an authorized
+sandbox tenant credential in `TMS_API_KEY`; it does not embed a hostname or
+print the key. It is read-only by default; `--allow-writes` is required for
+synthetic NDRs and test actions. See
 [OFFICIAL_TMS_VERIFICATION.md](OFFICIAL_TMS_VERIFICATION.md) for run commands,
 status meanings, and unverified response shapes.
 
@@ -50,6 +54,7 @@ operations query and resource lookup; a tenant cannot access another tenant's
 shipments, conversations, brands, or actions.
 
 - `GET /api/operations/shipments`
+- `POST /api/operations/tms/provision`
 - `GET /api/operations/conversations/{id}`
 - `POST /api/operations/conversations/{id}/takeover`
 - `POST /api/operations/conversations/{id}/reply`
@@ -63,16 +68,23 @@ shipments, conversations, brands, or actions.
 - `GET /api/operations/webhooks/events`
 - `GET /api/operations/metrics`
 
+TMS provisioning is explicit and idempotent per authenticated operations
+tenant/name. It uses `DELLIVERY_TMS_PROVISIONING_API_KEY`, encrypts the issued
+tenant credential at rest, and returns no API key to the caller. Provisioned
+credentials remain bound to that operations tenant.
+
 Webhook registration uses the tenant's encrypted TMS credential and requires
 `TMS_WEBHOOK_PUBLIC_BASE_URL` to be an HTTPS origin. It registers a callback
 URL containing a high-entropy capability token; the token is encrypted at rest,
 only its hash is used for lookup, and callback access logging is disabled in
 the supplied Nginx/Docker configuration. No undocumented provider signature
 or authentication header is assumed. Inbound JSON is size-limited, encrypted
-at rest, tenant-scoped, and deduplicated by canonical payload hash. Since the
-official event envelope has not been retrievable, received payloads remain in
-`awaiting_contract_validation`; they are not yet converted into shipments or
-used to trigger customer communications.
+at rest, tenant-scoped, and deduplicated by canonical payload hash. Valid
+`ndr.created` payloads are processed by retrieving the shipment from the
+provider and associating it with the registering tenant; transient lookup
+failures remain retryable on duplicate delivery. Other event types remain
+stored as `awaiting_contract_validation`. The official webhook event envelope
+and delivery guarantees still require confirmation.
 
 Human replies are persisted with PII masking and return
 `persisted_not_delivered`; an outbound messaging provider is not configured.

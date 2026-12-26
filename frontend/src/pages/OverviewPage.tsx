@@ -302,7 +302,9 @@ export function OverviewPage() {
             {[
               ['Backend', healthQuery.data?.backend_status || 'Healthy', 'healthy'],
               ['Database', healthQuery.data?.database_connected ? 'Connected' : 'Checking', 'healthy'],
-              ['TMS Provider', `${healthQuery.data?.active_tms_provider || 'Mock'} (${healthQuery.data?.mock_tms_status || 'Healthy'})`, 'info'],
+              ['TMS Provider', healthQuery.data?.active_tms_provider === 'mock'
+                ? `Mock (${healthQuery.data.mock_tms_status})`
+                : `${healthQuery.data?.active_tms_provider || 'Not configured'} (not live-verified)`, 'info'],
               ['AI Provider', healthQuery.data?.llm_status === 'active' ? 'Gemini (Active)' : 'Gemini', 'info'],
               ['Reminder Scheduler', healthQuery.data?.scheduler.running ? 'Running' : 'Stopped', 'healthy'],
             ].map(([name, value, kind]) => (

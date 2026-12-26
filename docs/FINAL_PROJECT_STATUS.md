@@ -18,16 +18,18 @@ the acceptance gates listed below.
 
 The supplied Dellivery TMS contract has been implemented in the provider
 adapter and local mock, with local contract/reliability tests. **Official
-provider connectivity is not verified**: the sandbox hostname did not resolve
-and no live tenant, NDR, action, or webhook request was made. Do not describe
-the integration as `VERIFIED LIVE`.
+provider connectivity is not verified**: the owner-confirmed sandbox URL and
+authorized credentials have not been supplied, and no live tenant, NDR,
+action, or webhook request was made. Do not describe the integration as
+`VERIFIED LIVE`.
 
 The deterministic application checks and frontend checks passed. Neon database
 connectivity, migrations, encrypted persistence, tenant isolation, and
 synthetic demo persistence were verified. Public deployment and end-to-end
-live backend journeys remain unverified. Inbound webhook deliveries
-are stored encrypted and deduplicated, but unknown event payloads remain
-quarantined and do not update shipments or message customers.
+live backend journeys remain unverified. Inbound webhook deliveries are stored
+encrypted and deduplicated; valid `ndr.created` events trigger tenant-scoped
+shipment lookup, while other event types remain quarantined pending contract
+confirmation.
 
 ## Verification gates
 

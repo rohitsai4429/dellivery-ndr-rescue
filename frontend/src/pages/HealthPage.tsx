@@ -56,8 +56,11 @@ export function HealthPage() {
     {
       title: 'Active TMS Provider',
       icon: Activity,
-      status: h.mock_tms_status,
-      detail: `Mode: ${h.active_tms_provider.toUpperCase()} (Local simulator)`,
+      status: h.active_tms_provider === 'mock' ? h.mock_tms_status : 'configured',
+      detail:
+        h.active_tms_provider === 'mock'
+          ? 'Mode: MOCK (Local simulator)'
+          : `Provider: ${h.active_tms_provider.toUpperCase()} · Live connectivity not verified`,
     },
     {
       title: 'Official TMS Sandbox',

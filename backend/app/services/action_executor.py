@@ -9,8 +9,9 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.agents.validators import business_validator
 from app.core.config import settings
-from app.core.credentials import decrypt_credential, tenant_fingerprint
+from app.core.credentials import decrypt_credential
 from app.core.database import AsyncSessionLocal
+from app.core.tenant_credentials import tms_credential_belongs_to_tenant
 from app.integrations.tms_client import TMSClient
 from app.models.entities import (
     Brand,
@@ -91,7 +92,9 @@ class ActionExecutor:
             if conversation is None or shipment is None:
                 raise ActionConflict("Action references missing records")
             credential = decrypt_credential(conversation.encrypted_tms_credential or "")
-            if tenant_fingerprint(credential) != shipment.tenant_id:
+            if not await tms_credential_belongs_to_tenant(
+                db, shipment.tenant_id, credential
+            ):
                 raise ActionConflict("Tenant credential mismatch")
             awb = shipment.awb
             action_type = action.action_type
@@ -165,7 +168,9 @@ class ActionExecutor:
             shipment = await db.get(Shipment, conversation.shipment_id)
             if shipment is None:
                 raise ValueError("Shipment not found")
-            if tenant_fingerprint(api_key) != shipment.tenant_id:
+            if not await tms_credential_belongs_to_tenant(
+                db, shipment.tenant_id, api_key
+            ):
                 raise ValueError("Tenant credential mismatch")
 
             key = self.generate_key(shipment.id, action_type, payload)

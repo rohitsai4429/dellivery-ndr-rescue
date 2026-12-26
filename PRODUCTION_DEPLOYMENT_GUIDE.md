@@ -9,14 +9,16 @@ current application is not production ready; this guide is a gated plan.
 - Confirm the actual Vercel project/domain and Render service/hostname in the
   relevant owner accounts. Current `dellivery-ndr-rescue.onrender.com` is only
   a configured assumption.
-- Identify the official TMS and complete authorized sandbox contract tests.
+- Supply the TMS-owner-confirmed `DELLIVERY_TMS_BASE_URL` and
+  `DELLIVERY_TMS_PROVISIONING_API_KEY`; complete authorized sandbox contract
+  tests. The hostname and official response/webhook schemas are not yet
+  verified, so no live TMS claim is made.
 - Verify Neon project, region, plan, pooled runtime URL, unpooled migration
   URL, backup/PITR retention, and an isolated restore drill.
-- Choose a Render plan with an approved, single pre-deploy migration step if
-  using `preDeployCommand`. Render documents that this field is available for
-  paid web services and recommends it for migrations. The current Free
-  Blueprint instead runs Alembic during container startup, so multi-replica
-  migration safety is unresolved. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+- Render is currently Free. It has no automatic pre-deploy migration command
+  configured; the owner must run and verify one serialized migration against
+  the unpooled URL before deployment. Do not start multiple replicas until
+  that one-off procedure is available and tested.
 - Get approved bounded-test budgets/access for Gemini and Groq; keep live AI
   disabled until then.
 
@@ -29,9 +31,9 @@ current application is not production ready; this guide is a gated plan.
    using provider secret stores only.
 3. Create and verify a Neon backup/PITR recovery point using the provider's
    approved procedure.
-4. Apply backward-compatible migrations once using Render's pre-deploy
-   command (preferred) or an owner-operated one-off migration execution.
-   Never let multiple replicas race schema migrations.
+4. Apply backward-compatible migrations once using an owner-approved,
+   serialized one-off migration execution against `DATABASE_URL_UNPOOLED`.
+   Verify the Alembic revision before starting backend replicas.
 5. Deploy backend to Render; verify `/health`, `/ready`, database migration
    head, expected TMS mode, and sanitized logs before traffic changes.
 6. Deploy frontend to Vercel; verify the configured rewrites and cookie flow
@@ -40,8 +42,9 @@ current application is not production ready; this guide is a gated plan.
    [PRODUCTION_ACCEPTANCE_TESTS.md](PRODUCTION_ACCEPTANCE_TESTS.md), including
    official sandbox checks separately from local checks.
 8. Enable official TMS and live AI only after the relevant gates pass and the
-   owner approves their credentials/charges. The current Blueprint leaves
-   mock TMS on and live LLM off.
+   owner approves their credentials/charges. The Blueprint selects Dellivery
+   with mock TMS off and leaves live LLM off; missing base URL or credentials
+   must be resolved before startup/provisioning.
 9. Monitor errors, health, provider fallback, queue/scheduler status, and
    database saturation through the approved monitoring system.
 
@@ -72,8 +75,9 @@ service command is authorized by this preparation task.
 
 ## Migration safety
 
-Current `backend/Dockerfile` runs `alembic upgrade head` before Uvicorn in each
-container. Before multi-instance production use, move that operation to one
-pre-deploy task or a serialized one-off release step. Use expand/migrate/
-contract migrations and preserve compatibility with the previous app version.
-Do not reverse a destructive migration as a rollback shortcut.
+`backend/Dockerfile` starts only Uvicorn; it does not migrate on startup.
+Local Compose runs migrations through one dedicated service. Render Free
+requires an owner-operated one-off migration step before the release. Use
+expand/migrate/contract migrations and preserve compatibility with the
+previous app version. Do not reverse a destructive migration as a rollback
+shortcut.

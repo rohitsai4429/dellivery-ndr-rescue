@@ -24,8 +24,8 @@
 - [x] Raw datasets excluded from Git (`git ls-files datasets` contains only `.gitkeep`)
 - [x] No secrets committed to repository
 - [x] Walkthrough notes, 40+ Q&A, demo script, security audit, and traceability matrix completed
-- [ ] **External Blocker:** Verify official TMS sandbox (`https://d1koyi9gmfyw6w.cloudfront.net/`) when DNS/network access is restored
-- [ ] **External Blocker:** Confirm official webhook event schema; received unknown envelopes remain quarantined and are not applied to shipments
+- [ ] **External Blocker:** Obtain the owner-confirmed `DELLIVERY_TMS_BASE_URL` and authorized credentials, then run the approved official sandbox verification
+- [ ] **External Blocker:** Confirm the official webhook event schema and delivery guarantees; only validated `ndr.created` events are processed
 - [x] Prepare Singapore Render Free backend/mock Blueprint and Vercel frontend rewrites; exclude secrets/private dataset from Git/build context
 - [ ] **External Blocker:** Obtain Render/Vercel account access, deploy the public services, and verify the URL in an incognito browser. Neon Free has limits, scale-to-zero and no uptime SLA; uninterrupted uptime through January 31 is not guaranteed at `$0/month`.
 - [ ] **Manual Action:** Verify deployed public URL in incognito browser and submit competition entry before Dec 27, 2026 11:59 PM IST

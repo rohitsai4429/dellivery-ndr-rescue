@@ -56,11 +56,17 @@ llm_health = {
 
 
 class ConversationService:
-    async def initialize(self, awb: str, tenant_key: str) -> tuple[str, list[str]]:
+    async def initialize(
+        self,
+        awb: str,
+        tenant_key: str,
+        *,
+        tenant_id: str | None = None,
+    ) -> tuple[str, list[str]]:
         tenant_key = tenant_key.strip()
         if not tenant_key:
             raise ValueError("A non-empty tenant credential is required")
-        tenant_id = tenant_fingerprint(tenant_key)
+        tenant_id = tenant_id or tenant_fingerprint(tenant_key)
         encrypted_key = encrypt_credential(tenant_key)
 
         client = TMSClient(api_key=tenant_key)

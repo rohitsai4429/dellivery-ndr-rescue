@@ -18,7 +18,7 @@ flowchart LR
     Executor --> RateLim["Per-Key Token/Window Rate Limiter (30/min)"]
     RateLim --> TMS["TMS Client (Retry + Backoff + Jitter)"]
     TMS --> MockTMS["Local Mock TMS (:8001, local seed data)"]
-    TMS -.->|Bearer contract implemented; DNS unresolved| OfficialTMS["Official TMS Sandbox"]
+    TMS -.->|Dellivery adapter implemented; live verification pending| OfficialTMS["Official TMS Sandbox"]
     OfficialTMS -.->|Webhook callback URL capability| Webhook["Webhook Receiver"]
     Webhook --> DB
 
@@ -159,9 +159,10 @@ sequenceDiagram
 
 Webhook callbacks use a tenant-specific random capability in the callback URL;
 the provider is not required to send an undocumented signature/header. Payloads
-are size-limited, encrypted, and exact-payload deduplicated. Until the official
-event envelope can be verified, deliveries are durably queued with
-`awaiting_contract_validation` and do not create shipments or trigger messages.
+are size-limited, encrypted, and exact-payload deduplicated. Valid `ndr.created`
+events are processed by retrieving and associating the shipment with the
+registering tenant; transient lookup failures remain retryable. Other event
+types remain `awaiting_contract_validation` until their contract is confirmed.
 
 ## 5. Security, Tenant Isolation & Encryption
 

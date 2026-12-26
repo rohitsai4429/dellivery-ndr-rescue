@@ -202,6 +202,23 @@ class TMSAction(Base):
     )
 
 
+class TenantTMSCredential(Base):
+    __tablename__ = "tenant_tms_credentials"
+
+    tenant_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    provider_tenant_id: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    encrypted_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(30), default="provisioning")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class Reminder(Base):
     __tablename__ = "reminders"
     __table_args__ = (
