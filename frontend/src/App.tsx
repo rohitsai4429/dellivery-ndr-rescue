@@ -1,20 +1,24 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './components/AuthContext'
 import { Layout } from './components/Layout'
 import { LoginGate } from './components/LoginGate'
-import { OverviewPage } from './pages/OverviewPage'
-import { ShipmentsPage } from './pages/ShipmentsPage'
-import { ChatPage } from './pages/ChatPage'
-import { ConversationsPage } from './pages/ConversationsPage'
-import { TimelinePage } from './pages/TimelinePage'
-import { EvaluationsPage } from './pages/EvaluationsPage'
-import { BrandsPage } from './pages/BrandsPage'
-import { HealthPage } from './pages/HealthPage'
-import { CustomersPage } from './pages/CustomersPage'
-import { LandingPage } from './pages/LandingPage'
-import { AdminLoginPage, CustomerLoginPage } from './pages/LoginPage'
-import { CustomerDashboardPage, CustomerChatPage } from './pages/CustomerDashboardPage'
+
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })))
+const AdminLoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.AdminLoginPage })))
+const CustomerLoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.CustomerLoginPage })))
+const CustomerDashboardPage = lazy(() => import('./pages/CustomerDashboardPage').then((m) => ({ default: m.CustomerDashboardPage })))
+const CustomerChatPage = lazy(() => import('./pages/CustomerDashboardPage').then((m) => ({ default: m.CustomerChatPage })))
+const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })))
+const ShipmentsPage = lazy(() => import('./pages/ShipmentsPage').then((m) => ({ default: m.ShipmentsPage })))
+const ChatPage = lazy(() => import('./pages/ChatPage').then((m) => ({ default: m.ChatPage })))
+const ConversationsPage = lazy(() => import('./pages/ConversationsPage').then((m) => ({ default: m.ConversationsPage })))
+const TimelinePage = lazy(() => import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })))
+const EvaluationsPage = lazy(() => import('./pages/EvaluationsPage').then((m) => ({ default: m.EvaluationsPage })))
+const BrandsPage = lazy(() => import('./pages/BrandsPage').then((m) => ({ default: m.BrandsPage })))
+const HealthPage = lazy(() => import('./pages/HealthPage').then((m) => ({ default: m.HealthPage })))
+const CustomersPage = lazy(() => import('./pages/CustomersPage').then((m) => ({ default: m.CustomersPage })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +35,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
+          <Suspense fallback={<div role="status" className="p-6 text-sm text-gray-500">Loading page…</div>}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -98,6 +103,7 @@ export function App() {
               />
             </Route>
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

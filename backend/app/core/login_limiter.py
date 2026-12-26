@@ -1,51 +1,79 @@
-import threading
-import time
-from collections import deque
+import hashlib
+import hmac
+import math
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
 
 
 class LoginRateLimiter:
-    """Thread-safe sliding-window rate limiter for authentication endpoints."""
+    """PostgreSQL-backed sliding-window limiter shared by backend processes.
+
+    Callers must keep check(), record_failure()/clear() in one transaction.
+    check() takes a transaction-scoped advisory lock for the hashed key so
+    simultaneous login requests cannot pass the threshold check together.
+    """
 
     def __init__(self, max_attempts: int = 10, window_seconds: float = 60.0):
+        if max_attempts < 1 or window_seconds <= 0:
+            raise ValueError("Rate limit and window must be positive")
         self.max_attempts = max_attempts
         self.window_seconds = window_seconds
-        self._attempts: dict[str, deque[float]] = {}
-        self._lock = threading.Lock()
 
-    def reset(self) -> None:
-        with self._lock:
-            self._attempts.clear()
+    @staticmethod
+    def key_digest(key: str) -> str:
+        secret = settings.session_secret or settings.tenant_fingerprint_key
+        if secret:
+            return hmac.new(
+                secret.encode("utf-8"), key.encode("utf-8"), hashlib.sha256
+            ).hexdigest()
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        bucket = self._attempts.setdefault(key, deque())
-        cutoff = now - self.window_seconds
-        while bucket and bucket[0] <= cutoff:
-            bucket.popleft()
-        if not bucket:
-            self._attempts.pop(key, None)
-            bucket = deque()
-        return bucket
-
-    def check(self, key: str) -> tuple[bool, int]:
-        """Return (allowed, retry_after_seconds)."""
-        now = time.monotonic()
-        with self._lock:
-            bucket = self._prune(key, now)
-            if len(bucket) >= self.max_attempts:
-                retry_after = max(1, int(self.window_seconds - (now - bucket[0])) + 1)
-                return False, retry_after
+    async def check(self, session: AsyncSession, key: str) -> tuple[bool, int]:
+        key_hash = self.key_digest(key)
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key_hash, 0))"),
+            {"key_hash": key_hash},
+        )
+        await session.execute(
+            text(
+                "DELETE FROM login_rate_limit_attempts "
+                "WHERE attempted_at <= clock_timestamp() "
+                "- make_interval(secs => :window_seconds)"
+            ),
+            {"window_seconds": self.window_seconds},
+        )
+        row = (
+            await session.execute(
+                text(
+                    "SELECT count(*) AS attempt_count, min(attempted_at) AS oldest, "
+                    "clock_timestamp() AS checked_at "
+                    "FROM login_rate_limit_attempts WHERE key_hash = :key_hash"
+                ),
+                {"key_hash": key_hash},
+            )
+        ).one()
+        if row.attempt_count < self.max_attempts:
             return True, 0
+        remaining = self.window_seconds - (row.checked_at - row.oldest).total_seconds()
+        return False, max(1, math.ceil(remaining))
 
-    def record_failure(self, key: str) -> None:
-        now = time.monotonic()
-        with self._lock:
-            bucket = self._prune(key, now)
-            bucket.append(now)
-            self._attempts[key] = bucket
+    async def record_failure(self, session: AsyncSession, key: str) -> None:
+        await session.execute(
+            text(
+                "INSERT INTO login_rate_limit_attempts (key_hash, attempted_at) "
+                "VALUES (:key_hash, clock_timestamp())"
+            ),
+            {"key_hash": self.key_digest(key)},
+        )
 
-    def clear(self, key: str) -> None:
-        with self._lock:
-            self._attempts.pop(key, None)
+    async def clear(self, session: AsyncSession, key: str) -> None:
+        await session.execute(
+            text("DELETE FROM login_rate_limit_attempts WHERE key_hash = :key_hash"),
+            {"key_hash": self.key_digest(key)},
+        )
 
 
 login_rate_limiter = LoginRateLimiter(max_attempts=10, window_seconds=60.0)

@@ -12,6 +12,7 @@ Never commit live values or paste them into support logs.
 - `DATABASE_URL`
 - `DATABASE_URL_UNPOOLED`
 - `SESSION_SECRET`
+- `SESSION_TTL_HOURS`
 - `SESSION_COOKIE_SECURE`
 - `CORS_ORIGINS`
 - `TENANT_FINGERPRINT_KEY`

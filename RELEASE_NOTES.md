@@ -7,6 +7,10 @@
 - Added a migration for account chat messages.
 - Normalized generic PostgreSQL URLs to the asyncpg driver and fixed the
   backend image layout used to resolve project-relative report paths.
+- Moved login failure windows to PostgreSQL with per-key advisory locking and
+  hashed identifiers; added an Alembic migration and two-process verification.
+- Split frontend routes into lazy chunks, reducing the largest emitted bundle
+  below the previous monolithic bundle size.
 - Changed the frontend container install to reproducible `npm ci` and added a
   Vercel rewrite/build configuration.
 - Updated Render Blueprint to route mock TMS traffic through the internal

@@ -35,3 +35,13 @@ markers = [
     "integration: requires a local database or running local service",
     "external: calls a third-party service and may incur costs",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Preserve historical migration text and behavior; new migrations remain linted.
+"migrations/versions/4d7e9a1c6b30_add_tms_webhook_ingestion.py" = ["UP035"]
+"migrations/versions/5dfae9bbc345_create_initial_database_schema.py" = ["I001", "UP007", "UP035"]
+"migrations/versions/7c13f1b6a902_add_reminders_and_action_guards.py" = ["I001", "UP007", "UP035"]
+"migrations/versions/91d5c7e42a10_scope_brands_to_tenants.py" = ["UP007", "UP035"]
+"migrations/versions/a9b8c7d6e5f4_customer_google_otp_auth.py" = ["UP035"]
+"migrations/versions/c1a2b3d4e5f6_add_customer_portal_models.py" = ["I001", "UP007", "UP035"]
+"migrations/versions/f4a5b6c7d8e9_merge_customer_and_webhook_heads.py" = ["I001", "UP007", "UP035"]

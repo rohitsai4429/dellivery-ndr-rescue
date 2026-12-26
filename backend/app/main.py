@@ -947,11 +947,17 @@ from app.core.login_limiter import login_rate_limiter
 
 
 @app.post("/api/auth/login")
-async def auth_login(request: LoginRequest, response: Response, http_request: Request):
+async def auth_login(
+    request: LoginRequest,
+    response: Response,
+    http_request: Request,
+    db=Depends(get_db),
+):
     client_ip = http_request.client.host if http_request.client else "unknown"
     rate_key = f"admin:{client_ip}"
-    allowed, retry_after = login_rate_limiter.check(rate_key)
+    allowed, retry_after = await login_rate_limiter.check(db, rate_key)
     if not allowed:
+        await db.rollback()
         raise HTTPException(
             status_code=429,
             detail="Too many login attempts. Please try again later.",
@@ -959,9 +965,11 @@ async def auth_login(request: LoginRequest, response: Response, http_request: Re
         )
     tenant_id = _match_operations_key(request.api_key.strip())
     if not tenant_id:
-        login_rate_limiter.record_failure(rate_key)
+        await login_rate_limiter.record_failure(db, rate_key)
+        await db.commit()
         raise HTTPException(status_code=401, detail="Invalid operations key")
-    login_rate_limiter.clear(rate_key)
+    await login_rate_limiter.clear(db, rate_key)
+    await db.commit()
     try:
         token = create_session_token(tenant_id)
     except CredentialConfigurationError as exc:
@@ -999,8 +1007,9 @@ async def customer_auth_login(
     email = request.email.strip().lower()
     client_ip = http_request.client.host if http_request.client else "unknown"
     rate_key = f"customer:{client_ip}:{email}"
-    allowed, retry_after = login_rate_limiter.check(rate_key)
+    allowed, retry_after = await login_rate_limiter.check(db, rate_key)
     if not allowed:
+        await db.rollback()
         raise HTTPException(
             status_code=429,
             detail="Too many login attempts. Please try again later.",
@@ -1010,8 +1019,9 @@ async def customer_auth_login(
         await db.execute(select(Customer).where(Customer.email == email))
     ).scalars().all()
     if len(customers) != 1:
-        login_rate_limiter.record_failure(rate_key)
         verify_customer_password(request.password, None)
+        await login_rate_limiter.record_failure(db, rate_key)
+        await db.commit()
         raise HTTPException(status_code=401, detail="Invalid customer credentials")
     customer = customers[0]
     valid, needs_rehash = verify_customer_password(
@@ -1019,12 +1029,13 @@ async def customer_auth_login(
         customer.password_hash,
     )
     if not valid:
-        login_rate_limiter.record_failure(rate_key)
+        await login_rate_limiter.record_failure(db, rate_key)
+        await db.commit()
         raise HTTPException(status_code=401, detail="Invalid customer credentials")
-    login_rate_limiter.clear(rate_key)
+    await login_rate_limiter.clear(db, rate_key)
     if needs_rehash:
         customer.password_hash = hash_customer_password(request.password)
-        await db.commit()
+    await db.commit()
     token = create_session_token(
         customer.tenant_id,
         role="customer",

@@ -1,28 +1,19 @@
-"""Regression tests for login rate limiting / brute-force protection."""
+"""Unit tests for PostgreSQL-shared login rate limit key handling."""
+import pytest
+
 from app.core.login_limiter import LoginRateLimiter
 
 
-def test_login_rate_limiter_blocks_after_threshold():
-    limiter = LoginRateLimiter(max_attempts=3, window_seconds=60.0)
-    key = "admin:127.0.0.1"
-
-    for _ in range(3):
-        allowed, _ = limiter.check(key)
-        assert allowed is True
-        limiter.record_failure(key)
-
-    allowed, retry_after = limiter.check(key)
-    assert allowed is False
-    assert retry_after >= 1
-
-
-def test_login_rate_limiter_clears_on_success():
-    limiter = LoginRateLimiter(max_attempts=2, window_seconds=60.0)
+def test_login_rate_limit_key_is_stably_hashed():
     key = "customer:127.0.0.1:user@example.com"
+    first = LoginRateLimiter.key_digest(key)
 
-    limiter.record_failure(key)
-    limiter.record_failure(key)
-    assert limiter.check(key)[0] is False
+    assert first == LoginRateLimiter.key_digest(key)
+    assert len(first) == 64
+    assert key not in first
 
-    limiter.clear(key)
-    assert limiter.check(key)[0] is True
+
+@pytest.mark.parametrize(("maximum", "window"), [(0, 60), (10, 0), (10, -1)])
+def test_login_rate_limiter_rejects_invalid_configuration(maximum, window):
+    with pytest.raises(ValueError):
+        LoginRateLimiter(max_attempts=maximum, window_seconds=window)

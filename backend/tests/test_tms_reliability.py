@@ -18,6 +18,19 @@ def test_empty_explicit_api_key_does_not_fall_back_to_global_key(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_render_internal_mock_hostport_gets_http_scheme(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "tms_use_mock", True)
+    monkeypatch.setattr(settings, "tms_mock_url", "dellivery-ndr-rescue-mock:10000")
+    client = TMSClient(api_key="hostport-test")
+    try:
+        assert client.base_url == "http://dellivery-ndr-rescue-mock:10000"
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
 @respx.mock
 async def test_retry_after_server_failure():
     client = TMSClient(api_key="retry-test")
