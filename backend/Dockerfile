@@ -15,7 +15,7 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./alembic.ini
 COPY mock_tms ./mock_tms
-COPY evaluation/reports /app/evaluation/reports
+COPY evaluation /app/evaluation
 
 EXPOSE 8000
 
