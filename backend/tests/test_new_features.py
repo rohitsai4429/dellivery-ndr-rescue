@@ -193,8 +193,17 @@ def test_session_cookie_auth_flow(monkeypatch):
     async def wait():
         await asyncio.Event().wait()
 
+    async def allow_login(_session, _key):
+        return True, 0
+
+    async def ignore_attempt(_session, _key):
+        return None
+
     monkeypatch.setattr("app.main.recover_stale_work", no_op)
     monkeypatch.setattr("app.main.reminder_scheduler", wait)
+    monkeypatch.setattr("app.main.login_rate_limiter.check", allow_login)
+    monkeypatch.setattr("app.main.login_rate_limiter.record_failure", ignore_attempt)
+    monkeypatch.setattr("app.main.login_rate_limiter.clear", ignore_attempt)
     with TestClient(app) as client:
         bad = client.post("/api/auth/login", json={"api_key": "wrong-key"})
         assert bad.status_code == 401
