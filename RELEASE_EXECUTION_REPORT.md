@@ -27,9 +27,13 @@ live TMS request has been made.
 ## CI and local verification
 
 - Baseline commit: `43b0c0b1c0c8874e63957154461c6d55d8f129df` on `main`;
-  local `main` matched `origin/main` before these changes. Remote CI for the
-  demo-preparation commit is pending until the local checks pass and it is
-  pushed.
+  local `main` matched `origin/main` before these changes. The final code and
+  test commit `a46ad70d2bb50e794a129b9ccf3aa14a4848d00a` was pushed to `main`;
+  GitHub Actions CI run 7 passed for that exact SHA:
+  <https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51969514109>.
+  Run 6 on the initial implementation commit exposed an environment-dependent
+  legacy adapter test; its test setup was corrected and the full workflow
+  passed on rerun.
 - Backend Ruff passed; deterministic backend suite: **146 passed, 7
   deselected**. The production mock-mode gate is covered by the suite.
 - Frontend unit tests: **10 passed**; Playwright E2E: **3 passed**; typecheck,
