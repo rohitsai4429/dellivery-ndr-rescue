@@ -29,8 +29,8 @@ environment. Do not use real customer shipment data for synthetic scenarios.
    endpoints cannot read the first tenant's customer, messages, or shipments.
 7. Restart the application. Confirm the customer, assignments, and messages
    persist and remain isolated.
-8. Verify the frontend API requests are routed through Cloudflare Pages
-   Functions to the intended backend, cookies survive the proxy, CORS permits
+8. Verify the frontend API requests are routed through the Vercel Edge
+   proxy to the intended backend, cookies survive the proxy, CORS permits
    only the configured origin, and invalid
    credentials are rejected.
 9. Verify expected rate limits, error responses, and provider/database outage

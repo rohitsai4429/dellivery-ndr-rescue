@@ -24,12 +24,15 @@
   retention, recovery permissions, recovery duration, and approved RPO/RTO are
   unknown.
 - **Free demo hosting:** **CONFIGURATION PREPARED, NOT DEPLOYED.**
-  The deployment path is Cloudflare Pages Free, one Render Free web service,
-  Neon Free, and optional Brevo Free HTTPS email. The Pages Functions proxy is
-  prepared for same-origin API/health/readiness routes. The Render Blueprint
-  defines one Free web service with in-process synthetic-only Mock TMS; it
-  declares no Render database, private service, disk, or paid plan. No
-  Cloudflare, Render, Neon, or Brevo hosted configuration has been verified.
+  The selected frontend target is Vercel Hobby, with one Render Free web
+  service, Neon Free, and optional Brevo Free HTTPS email. The Vercel Edge
+  proxy is configured for same-origin API/health/readiness routes; Cloudflare
+  Pages remains a separate alternative. The Render Blueprint defines one Free
+  web service with in-process synthetic-only Mock TMS; it declares no Render
+  database, private service, disk, or paid plan. No Vercel, Render, Neon, or
+  Brevo hosted configuration has been verified. Vercel Hobby terms permit
+  submitted content to be used for AI/model training; only synthetic demo data
+  may be used.
   Free quotas, sleep/cold starts, limited history, and lack of uptime/recovery
   guarantees prevent a production availability promise.
 - **Customer OTP:** **CONFIGURATION IMPLEMENTED; ACCOUNT SETUP BLOCKED.**
@@ -43,7 +46,7 @@
 
 Latest local validation is recorded in
 [RELEASE_EXECUTION_REPORT.md](RELEASE_EXECUTION_REPORT.md): backend **154
-passed, 4 external tests deselected**, Ruff passed, Alembic head
+passed, 7 integration/external tests deselected**, Ruff passed, Alembic head
 `d8e4f1a6b2c9`, frontend unit/E2E/typecheck/lint/build passed, and the backend
 image build plus production-configured in-process mock check passed. The four
 external AI tests were not run to avoid third-party requests. No official
@@ -69,7 +72,7 @@ not included in the current test counts.
   `OPERATIONS_TENANT_KEYS`, `TENANT_FINGERPRINT_KEY`,
   `EVALUATION_CREDENTIAL_ENCRYPTION_KEY` or
   `EVALUATION_CREDENTIAL_ENCRYPTION_KEYS`, `CORS_ORIGINS`.
-- **Hosting:** verified Cloudflare Pages project/domain, Render service/
+- **Hosting:** verified Vercel project/domain, Render service/
   hostname/Free plan, Neon project/Free plan, Brevo Free API access, and
   authorized secret-store access.
 
@@ -78,14 +81,14 @@ not included in the current test counts.
 After owner approval and the recovery gate: configure the free plans and
 protected values in the provider dashboards; run an approved migration from a
 trusted operator environment only after backup/restore verification; deploy
-Render and Cloudflare Pages; verify health/readiness, Pages-to-backend
+Render and Vercel; verify health/readiness, Vercel-to-backend
 connectivity, OTP delivery, simulated disclosures, and tenant isolation. Do
 not enable live Dellivery or AI in this demo. Exact steps are in
 [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 ## Rollback
 
-Roll Render/Cloudflare Pages applications back to their previous known-good deployment
+Roll Render/Vercel applications back to their previous known-good deployment
 using provider controls; keep the database untouched for application-only
 rollback. For data recovery, restore to a new isolated database, validate
 tenant counts, encryption-key availability and acceptance tests, then request
@@ -101,7 +104,7 @@ downgrade or overwrite the live database as routine rollback.
 3. Neon Free recovery capabilities are limited (up to six hours of change
    history and no scheduled backups); owner must verify they satisfy the
    required backup/restore gate or stop deployment.
-4. Actual Cloudflare Pages/Render project, domains, environment values, cookie/CORS
+4. Actual Vercel/Render project, domains, environment values, cookie/CORS
    behavior, trusted proxy chain and host health.
 5. Owner-approved, serialized migration from a trusted operator environment;
    the application deliberately does not migrate on startup.
@@ -111,8 +114,10 @@ downgrade or overwrite the live database as routine rollback.
    delivered OTP must be configured and verified; until then customer OTP is
    blocked. Also resolve central monitoring/alerts, incident response ownership, sensitive-data
    retention, OTP abuse controls, and hosted concurrent-session acceptance.
-8. Cloudflare, Render, Neon, and Brevo Free plan/configuration and no-billing
-   behavior must be confirmed before any hosted deployment.
+8. Vercel Hobby eligibility for this competition must be confirmed because
+   its terms limit Hobby use to personal or non-commercial projects. Vercel,
+   Render, Neon, and Brevo plan/configuration and no-billing behavior must be
+   confirmed before hosted deployment.
 
 No deployment was performed. Wait for explicit deployment approval after these
 blockers are resolved.

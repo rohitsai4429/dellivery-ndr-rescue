@@ -1,17 +1,18 @@
 # Production Deployment Guide (Preparation Only)
 
 **No deployment is authorized or verified by this preparation.** Use
-[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for exact Cloudflare Pages Free,
+[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for exact Vercel Hobby,
 Render Free, Neon Free, and Brevo Free dashboard steps and environment values.
 
 ## Release gates
 
 - Confirm the exact approved commit and all local checks before connecting
   Git-based deployment.
-- Configure Cloudflare Pages on Free with root `frontend`, build command
-  `npm ci && npm run build`, output `dist`, and the Pages runtime
-  `API_BACKEND_ORIGIN` binding. The Pages Functions route only `/api`, `/api/*`,
-  `/health`, and `/ready`; API calls are same-origin.
+- Configure Vercel Hobby with root `frontend`, install command `npm ci`,
+  build command `npm run build`, and output `dist`. Set server-side
+  `API_BACKEND_ORIGIN` to the verified Render HTTPS origin. Vercel rewrites
+  `/api`, `/api/*`, `/health`, and `/ready` through the Edge proxy; API calls
+  are same-origin.
 - Configure one Render Free Web Service from `render.competition-demo.yaml`.
   Mock TMS runs in-process and uses synthetic-only records; do not create a
   private service, database, disk, or paid resource. `render.yaml` remains the
@@ -22,9 +23,9 @@ Render Free, Neon Free, and Brevo Free dashboard steps and environment values.
 - Use Brevo only if its Free plan enables transactional API delivery and the
   configured sender is verified. Missing/rejected Brevo configuration leaves
   OTP unavailable; it never falls back to SMTP or bypasses auth.
-- Do not set secrets as `VITE_*`. `API_BACKEND_ORIGIN` is a Cloudflare Pages
-  server-side binding. Use the actual Cloudflare origin in Render
-  `CORS_ORIGINS`; do not invent URLs.
+- Do not set secrets as `VITE_*`. `API_BACKEND_ORIGIN` is a Vercel server-side
+  variable. Use the actual Vercel origin in Render `CORS_ORIGINS`; do not
+  invent URLs.
 - Use Neon pooled `DATABASE_URL` for runtime and direct
   `DATABASE_URL_UNPOOLED` for an explicitly approved migration only.
 - Do not execute a production migration until the owner has verified a

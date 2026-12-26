@@ -58,14 +58,14 @@ This file intentionally contains names and policy, never secret values.
 
 No secret may use a `VITE_*` variable. The public frontend build values are
 `VITE_GOOGLE_CLIENT_ID` and `VITE_COMPETITION_DEMO_MODE=true`. API calls are
-relative and are routed through Cloudflare Pages Functions. Set
-`API_BACKEND_ORIGIN` as a Cloudflare Pages server-side runtime binding to the
+relative and are routed through the Vercel Edge proxy. Set
+`API_BACKEND_ORIGIN` as a Vercel server-side environment variable to the
 verified bare HTTPS backend origin; it is not a Vite build variable and no
 frontend API key is required.
 
 ## Checklist before enabling traffic
 
-- [ ] Exact Cloudflare Pages production origin in `CORS_ORIGINS`; no wildcard
+- [ ] Exact Vercel production origin in `CORS_ORIGINS`; no wildcard
   with credentials. Disable previews or configure each preview origin
   deliberately.
 - [ ] `SESSION_COOKIE_SECURE=true`; same-origin rewrite verified on actual
@@ -85,7 +85,7 @@ frontend API key is required.
   and sandbox behavior are verified before enabling live traffic.
 - [ ] AI live flag remains false until provider access, costs, quotas, and PII
   terms are approved.
-- [ ] Production values are absent from Git, Cloudflare client bundles, logs,
+- [ ] Production values are absent from Git, Vercel client bundles, logs,
   build arguments, and screenshots.
 - [ ] All environment names match `backend/app/core/config.py` and this list.
 

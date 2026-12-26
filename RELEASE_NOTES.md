@@ -1,5 +1,15 @@
 # Release notes
 
+## Vercel deployment support restored
+
+- Restored Vercel Hobby as the selected frontend deployment target with Vite
+  build settings and a same-origin Edge proxy using the shared HTTPS-validated
+  backend proxy.
+- Kept Cloudflare Pages as a separate documented alternative and retained the
+  Render, Neon, Brevo, and in-process synthetic Mock TMS configuration.
+- No deployment, hosting resource, billing change, or production migration was
+  performed.
+
 ## Cloudflare Pages and Brevo preparation
 
 - Replaced the Vercel proxy deployment path with Cloudflare Pages Functions

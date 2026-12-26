@@ -1,10 +1,14 @@
 # Release Execution Report
 
-**Status: local preparation validated; not deployed.** No Render, Cloudflare,
-Neon, or Brevo resource was created or changed. No production migration or
-provider API call was made.
+**Status: local preparation validated; not deployed.** This report began as a
+record of the prior Cloudflare-focused checkpoint. The selected frontend host
+has since been corrected to Vercel Hobby; see
+[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). The historical test and CI results
+below apply to their named earlier commits, not the Vercel correction checks
+recorded here. No Render, Vercel, Cloudflare, Neon, or Brevo resource was
+created or changed. No production migration or provider API call was made.
 
-## Architecture and security
+## Historical Cloudflare checkpoint architecture and security
 
 - Frontend target is Cloudflare Pages Free, built from `frontend` with
   `npm ci && npm run build` and `dist`. Pages Functions route only `/api`,
@@ -28,7 +32,7 @@ provider API call was made.
   `DATABASE_URL_UNPOOLED` (direct). The official live Dellivery Blueprint is
   unchanged.
 
-## Local verification
+## Historical checkpoint local verification
 
 - Backend Ruff: **passed** (`uv run --locked ruff check app ../mock_tms tests`).
 - Backend deterministic suite: **154 passed, 7 deselected** using
@@ -50,7 +54,7 @@ provider API call was made.
 - No live TMS/AI/Brevo request, hosted probe, database mutation, or production
   migration was made.
 
-## Commit and remote CI
+## Historical checkpoint commit and remote CI
 
 - Implementation commit: `6484c30b1078af9c0098e0993c6015f79851592b`
   (`Add Cloudflare Pages proxy and Brevo OTP provider`), pushed to `main`.
@@ -61,14 +65,29 @@ provider API call was made.
   `b873c36f0de0681d348547e140abaa9eea10e21a` also passed GitHub Actions CI
   run [#11](https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51976541095).
 
+## Vercel correction local verification
+
+- Restored Vercel Hobby as the selected Vite frontend host and added a
+  same-origin Edge proxy that uses the shared HTTPS-validated backend proxy.
+  Cloudflare Pages remains a separate alternative.
+- Frontend Vitest: **24 passed**. Playwright E2E: **3 passed**. Typecheck,
+  lint, and production build passed; build emitted two existing Zod/Rollup
+  annotation warnings.
+- Backend Ruff passed; deterministic backend tests: **154 passed, 7
+  deselected**. Alembic reports the unchanged head `d8e4f1a6b2c9`.
+- Vercel JSON/build/routes and the competition Render Blueprint were
+  validated: one Render Free web service, in-process synthetic Mock TMS, no
+  sidecar or paid resource. No production migration, provider request,
+  deployment, or hosted URL check was performed.
+
 ## Deployment blockers and remaining verification
 
 - Brevo Free transactional access, sender verification, protected API key, and
   actual OTP delivery must be configured by the account owner. Until then,
   customer OTP remains unavailable; do not weaken authentication.
-- Actual Cloudflare Pages and Render origins are unknown. Configure Pages
+- Actual Vercel and Render origins are unknown. Configure Vercel
   `API_BACKEND_ORIGIN` from the real Render dashboard URL and set Render
-  `CORS_ORIGINS` to the actual Pages origin. No URL is fabricated here.
+  `CORS_ORIGINS` to the actual Vercel origin. No URL is fabricated here.
 - Neon Free project/connection values, account quotas, and an isolated
   backup/restore procedure must be confirmed. Production migration remains
   blocked on verified backup/restore and owner approval.

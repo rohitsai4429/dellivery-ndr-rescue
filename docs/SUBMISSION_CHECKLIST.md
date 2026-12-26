@@ -26,6 +26,6 @@
 - [x] Walkthrough notes, 40+ Q&A, demo script, security audit, and traceability matrix completed
 - [ ] **External Blocker:** Obtain the owner-confirmed `DELLIVERY_TMS_BASE_URL` and authorized credentials, then run the approved official sandbox verification
 - [ ] **External Blocker:** Confirm the official webhook event schema and delivery guarantees; only validated `ndr.created` events are processed
-- [x] Prepare Singapore Render Free backend/mock Blueprint and Cloudflare Pages Functions proxy; exclude secrets/private dataset from Git/build context
-- [ ] **External Blocker:** Obtain Cloudflare Pages, Render, Neon, and Brevo account access; configure only free plans, deploy the public services, and verify actual URLs/connectivity in an incognito browser. Neon/Render/Cloudflare/Brevo Free quotas and Render sleep mean uninterrupted uptime through January 31 is not guaranteed at `$0/month`.
+- [x] Prepare Singapore Render Free backend/mock Blueprint and Vercel proxy (Cloudflare Pages remains an alternative); exclude secrets/private dataset from Git/build context
+- [ ] **External Blocker:** Obtain Vercel, Render, Neon, and Brevo account access; configure only free plans, deploy the public services, and verify actual URLs/connectivity in an incognito browser. Neon/Render/Vercel/Brevo Free quotas and Render sleep mean uninterrupted uptime is not guaranteed at `$0/month`.
 - [ ] **Manual Action:** Verify deployed public URL in incognito browser and submit competition entry before Dec 27, 2026 11:59 PM IST

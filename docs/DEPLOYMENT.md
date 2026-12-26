@@ -10,11 +10,13 @@ Live TMS use remains blocked until the owner supplies the confirmed
 assumptions are verified against an approved sandbox. Do not represent mock
 results as official integration results.
 
-No hosted Cloudflare Pages or Render service was created or changed by this
-audit. The current Pages Functions proxy reads `API_BACKEND_ORIGIN` from its
-runtime binding; verify it against the actual Render service before a future
-approved deploy. The current source migration head is `d8e4f1a6b2c9`; this task
-did not apply it to any database.
+No hosted Vercel, Cloudflare Pages, or Render service was created or changed
+by this audit. Vercel Hobby is the selected frontend target; its Edge proxy
+reads `API_BACKEND_ORIGIN` as a server-side environment variable. The retained
+Cloudflare Pages Functions are a separate alternative. Verify the configured
+origin against the actual Render service before an approved deploy. The
+current source migration head is `d8e4f1a6b2c9`; this task did not apply it to
+any database.
 Historical local database checks say nothing about a future hosted database
 until it is connected and checked independently.
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import vercelProxy from '../../api/proxy/[...path]'
 import { proxyToBackend } from './backendProxy'
 import { onRequest as onExactApiRequest } from '../../functions/api'
 import { onRequest as onApiRequest } from '../../functions/api/[[path]]'
@@ -12,6 +13,7 @@ describe('proxyToBackend', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('forwards API requests, cookies, query strings, and responses to the configured HTTPS origin', async () => {
@@ -121,6 +123,65 @@ describe('proxyToBackend', () => {
         new URL((request as Request).url).pathname
       )
     ).toEqual(['/api', '/api/orders', '/health', '/ready'])
+  })
+
+  it('normalizes Vercel rewrites and forwards cookies, bodies, query, and response headers', async () => {
+    const fetchMock = vi.mocked(fetch)
+    vi.stubEnv('API_BACKEND_ORIGIN', 'https://api.example')
+    fetchMock.mockResolvedValue(
+      new Response('created', {
+        status: 201,
+        headers: {
+          'set-cookie': 'session=next; HttpOnly; SameSite=Lax',
+          'access-control-allow-origin': 'https://frontend.example',
+        },
+      })
+    )
+    const request = new Request(
+      'https://frontend.example/api/proxy/customer/auth/me?from=vercel',
+      {
+        method: 'POST',
+        headers: {
+          cookie: 'session=current',
+          'content-type': 'application/json',
+          'x-operations-key': 'tenant-key',
+        },
+        body: JSON.stringify({ confirm: true }),
+      }
+    )
+
+    const response = await vercelProxy(request)
+
+    expect(response.status).toBe(201)
+    expect(response.headers.get('set-cookie')).toContain('session=next')
+    expect(response.headers.get('access-control-allow-origin')).toBe(
+      'https://frontend.example'
+    )
+    const forwardedRequest = fetchMock.mock.calls[0][0] as Request
+    expect(forwardedRequest.url).toBe(
+      'https://api.example/api/customer/auth/me?from=vercel'
+    )
+    expect(forwardedRequest.method).toBe('POST')
+    expect(forwardedRequest.headers.get('cookie')).toBe('session=current')
+    expect(forwardedRequest.headers.get('x-operations-key')).toBe('tenant-key')
+    await expect(forwardedRequest.json()).resolves.toEqual({ confirm: true })
+  })
+
+  it.each([
+    ['/api/proxy/__health', '/health'],
+    ['/api/proxy/__ready', '/ready'],
+    ['/api/proxy/__root', '/api'],
+    ['/api/proxy', '/api'],
+    ['/api/proxy/', '/api'],
+  ])('maps Vercel rewrite %s to backend %s', async (path, backendPath) => {
+    const fetchMock = vi.mocked(fetch)
+    vi.stubEnv('API_BACKEND_ORIGIN', 'https://api.example')
+    fetchMock.mockResolvedValue(new Response('ok'))
+
+    await vercelProxy(new Request(`https://frontend.example${path}`))
+
+    const forwardedRequest = fetchMock.mock.calls[0][0] as Request
+    expect(new URL(forwardedRequest.url).pathname).toBe(backendPath)
   })
 
   it('rejects missing or non-HTTPS backend origins and surfaces upstream failures', async () => {

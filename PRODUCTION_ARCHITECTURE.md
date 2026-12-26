@@ -4,22 +4,22 @@
 
 ```text
 Browser
-  └─ Cloudflare Pages React/Vite origin
-       ├─ static SPA routes → Pages static hosting
-       └─ /api/*, /health, /ready → Pages Functions proxy → Render FastAPI
-                                                           ├─ Neon PostgreSQL
-                                                           ├─ optional live AI
-                                                           └─ Dellivery or in-process mock TMS
+  └─ Vercel Hobby React/Vite origin
+       ├─ static SPA routes → Vercel static hosting
+       └─ /api/*, /health, /ready → Vercel Edge proxy → Render FastAPI
+                                                      ├─ Neon PostgreSQL
+                                                      ├─ optional live AI
+                                                      └─ Dellivery or in-process mock TMS
 ```
 
-The browser uses same-origin relative `/api` paths. Cloudflare Functions in
-`frontend/functions/` proxy only `/api`, `/api/*`, `/health`, and `/ready`.
-The runtime `API_BACKEND_ORIGIN` binding must be a bare HTTPS origin; no
-backend URL is hardcoded. The proxy preserves browser session cookies and
-upstream response behavior. `frontend/public/_routes.json` keeps static asset
-requests out of the Functions quota. The Vercel proxy/configuration is not
-part of this deployment path. Cloudflare, Render, and Neon projects and actual
-hosted behavior have not been verified.
+The selected deployment uses same-origin relative API paths. Vercel rewrites
+`/api`, `/api/*`, `/health`, and `/ready` through
+`frontend/api/proxy/[...path].ts`; the shared proxy requires a bare HTTPS
+`API_BACKEND_ORIGIN`, preserves session cookies and upstream response
+behavior, and fails closed on errors. The Cloudflare Pages Functions under
+`frontend/functions/` remain a separately documented alternative, not a
+dependency of the selected Vercel path. Vercel, Render, and Neon projects and
+actual hosted behavior have not been verified.
 
 `TMS_PROVIDER` selects the TMS adapter. The live Render Blueprint selects the
 Dellivery adapter with mock mode disabled; the separate free competition-demo

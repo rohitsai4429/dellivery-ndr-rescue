@@ -1,24 +1,28 @@
 # Free competition demo deployment (prepared, not deployed)
 
-Target: Cloudflare Pages Free, one Render Free FastAPI service, Neon Free
-PostgreSQL, and Brevo Free transactional email. Mock TMS runs in-process in
-FastAPI and uses synthetic-only records. No service has been provisioned or
-deployed by this change; no production database migration was run.
+Target: Vercel Hobby, one Render Free FastAPI service, Neon Free PostgreSQL,
+and Brevo Free transactional email. Mock TMS runs in-process in FastAPI and
+uses synthetic-only records. No service has been provisioned or deployed by
+this change; no production database migration was run.
 
-The Cloudflare Pages Functions proxy handles only `/api`, `/api/*`, `/health`,
-and `/ready`. It reads `API_BACKEND_ORIGIN` from the Pages runtime environment,
-requires a bare HTTPS origin, preserves request methods, bodies, query strings,
-cookies, headers, response status/headers, and does not retry or fall back to a
-different backend. Static assets do not invoke Functions.
+Vercel serves the Vite SPA and rewrites `/api`, `/api/*`, `/health`, and
+`/ready` through an Edge Function. The function reads `API_BACKEND_ORIGIN`
+server-side, requires a bare HTTPS origin, preserves request methods, bodies,
+query strings, cookies, headers, response status/headers, and surfaces
+upstream errors without falling back to another backend.
 
 ## Free-plan boundaries
 
-- **Cloudflare Pages/Workers Free:** Pages static asset requests are free; Pages
-  Functions use the Workers Free quota (currently 100,000 requests per day).
-  Set Functions to fail closed if the daily quota is exhausted so an API path
-  cannot quietly be served as the SPA. Keep the Pages account on Free; do not
-  enable paid Workers, add-ons, or a billing upgrade. See
-  [Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/).
+- **Vercel Hobby:** free with monthly usage limits, including up to 1,000,000
+  Function invocations and 4 CPU-hours under the current plan. Hobby usage is
+  subject to limits; do not upgrade, add paid resources, or attach billing.
+  Vercel's current terms limit Hobby use to personal or non-commercial use and
+  allow submitted content to be used for AI/model training. Confirm that the
+  competition demo qualifies before deployment; if it does not, Vercel Hobby
+  is not an eligible host under the ₹0 constraint. Use synthetic demo data
+  only. See
+  [Hobby plan limits](https://vercel.com/docs/plans/hobby) and
+  [Vercel terms](https://vercel.com/legal/terms).
 - **Render Free:** the Blueprint defines only one Free Web Service. Free
   instances sleep when idle, have limited CPU/RAM and included monthly hours,
   and use an ephemeral filesystem. Do not add a database, private service,
@@ -125,12 +129,12 @@ failure behavior.
 
 4. Set the following values in the Render Environment page using protected
    fields. Do not paste credentials into source control, build arguments,
-   logs, or Cloudflare:
+   logs, or Vercel:
    - `DATABASE_URL`, `DATABASE_URL_UNPOOLED` — the pooled/direct Neon URLs
      described above.
-   - `CORS_ORIGINS` — JSON array with only the exact Cloudflare Pages
-     production origin copied from its dashboard, for example
-     `["https://<actual-project>.pages.dev"]`. No wildcard.
+   - `CORS_ORIGINS` — JSON array with only the exact Vercel production origin
+     copied from its dashboard, for example
+     `["https://<actual-project>.vercel.app"]`. No wildcard.
    - `OPERATIONS_TENANT_KEYS` — approved JSON mapping of tenant fingerprint
      to unique high-entropy operations key.
    - `TENANT_FINGERPRINT_KEY`, `EVALUATION_CREDENTIAL_ENCRYPTION_KEY`,
@@ -144,36 +148,36 @@ failure behavior.
    secrets, `TMS_MOCK_URL`, or any `VITE_*` value in Render. The demo only
    uses in-process synthetic Mock TMS.
 
-## 4. Cloudflare Pages Free: frontend and same-origin Functions
+## 4. Vercel Hobby: Vite frontend and same-origin API proxy
 
-1. In Cloudflare, create a **Pages** project from this Git repository and
-   select `main` as the production branch. Set:
-   - Root directory: `frontend`
-   - Build command: `npm ci && npm run build`
-   - Build output directory: `dist`
-   - Production environment build variables:
-     `VITE_COMPETITION_DEMO_MODE=true` and `VITE_GOOGLE_CLIENT_ID` equal to
-     the public Google OAuth client ID. The OAuth client ID is public; never
-     place an OAuth client secret, API key, or other secret in any `VITE_*`
-     variable.
-2. Use Cloudflare Pages Git deployment for the frontend directory. The
-   committed `frontend/public/_routes.json` limits Functions invocation to
-   `/api`, `/api/*`, `/health`, and `/ready`; confirm the built `dist/_routes.json`
-   is present. Set Functions quota exhaustion to **fail closed** if that
-   control is available in the account. Do not configure a Workers paid plan.
-3. Under the Pages project's **Settings → Variables and Secrets**, add the
-   production runtime binding:
-   - `API_BACKEND_ORIGIN` — exact HTTPS origin shown for the Render Free Web
-     Service, with no trailing slash, path, query, or credentials. This is a
-     server-side Pages Function binding, not a `VITE_*` build variable.
-4. Disable preview deployments for this demo, or independently configure an
-   exact approved preview origin in both Cloudflare and Render
-   `CORS_ORIGINS`. Never point a preview at live Dellivery. Restrict OAuth
-   authorized origins/redirects to the actual production Pages domain.
-5. The frontend calls same-origin relative `/api/...` paths. Cloudflare
-   Functions forward `/api`, `/api/*`, `/health`, and `/ready` to FastAPI;
-   the proxy forwards cookies and CORS headers without a Vercel rewrite or
-   Vercel runtime dependency.
+1. Import the repository into Vercel and create a Hobby project. Set the
+   project Root Directory to `frontend`. The committed `frontend/vercel.json`
+   configures framework `vite`, install command `npm ci`, build command
+   `npm run build`, and output directory `dist`.
+2. In **Settings → Environment Variables**, set the following for Production:
+   - `API_BACKEND_ORIGIN` — exact HTTPS origin from the Render Free Web Service
+     dashboard, without path, query, credentials, or trailing slash. This is a
+     server-side Edge Function variable; never prefix it with `VITE_`.
+   - `VITE_COMPETITION_DEMO_MODE=true` — public build-time demo disclosure.
+   - `VITE_GOOGLE_CLIENT_ID` — the public Google OAuth client ID, if Google
+     sign-in is enabled. Never put an OAuth client secret, API key, or other
+     secret in a `VITE_*` variable.
+3. Use Vercel Git integration with `main` as the Production Branch. Disable
+   Preview deployments for this demo, or separately configure the preview's
+   `API_BACKEND_ORIGIN`, build variables, exact `CORS_ORIGINS`, and OAuth
+   origins. Do not point previews at live Dellivery.
+4. The rewrites route `/api` and `/api/*` to
+   `frontend/api/proxy/[...path].ts`; `/health` and `/ready` are mapped to the
+   corresponding FastAPI paths by that Edge Function. Other paths reach the
+   Vite SPA fallback. The proxy preserves session cookies and CORS responses
+   while validating the configured HTTPS origin.
+5. Keep Vercel on Hobby and do not add paid features. If the account requires
+   an upgrade or paid resource, stop. Check usage limits in the Vercel
+   dashboard; do not treat included quotas as an uptime guarantee.
+
+The Cloudflare Pages implementation under `frontend/functions/` and
+`frontend/public/_routes.json` is retained as a separate alternative only.
+It is not the selected or primary deployment path for this release.
 
 ## Exact validation commands
 
@@ -195,23 +199,23 @@ npm run build
 ```
 
 After an owner-approved deployment, copy the actual hostnames from the
-Cloudflare and Render dashboards (do not use placeholders):
+Vercel and Render dashboards (do not use placeholders):
 
 ```powershell
-$PagesOrigin = "https://<actual-project>.pages.dev"
+$VercelOrigin = "https://<actual-project>.vercel.app"
 $RenderOrigin = "https://<actual-render-service>.onrender.com"
 
 Invoke-RestMethod "$RenderOrigin/health" | ConvertTo-Json -Depth 8
 Invoke-RestMethod "$RenderOrigin/ready" | ConvertTo-Json -Depth 8
-Invoke-RestMethod "$PagesOrigin/health" | ConvertTo-Json -Depth 8
-Invoke-RestMethod "$PagesOrigin/ready" | ConvertTo-Json -Depth 8
-curl.exe -i "$PagesOrigin/api/customer/auth/me"
+Invoke-RestMethod "$VercelOrigin/health" | ConvertTo-Json -Depth 8
+Invoke-RestMethod "$VercelOrigin/ready" | ConvertTo-Json -Depth 8
+curl.exe -i "$VercelOrigin/api/customer/auth/me"
 ```
 
 Verify direct and proxied readiness report the same backend status, connected
 database, `tms_mode: mock`, and `tms_provider: mock`. The unauthenticated
-customer-auth request should have the same auth-required status through Pages
-as it does against the backend, not a Pages 404/500. Register/login with a
+customer-auth request should have the same auth-required status through Vercel
+as it does against the backend, not a Vercel 404/500. Register/login with a
 synthetic account only after Brevo sender/API setup; confirm OTP delivery and
 verify that failures remain fail-closed. In the browser, confirm the persistent
 `DEMO MODE — SIMULATED TMS DATA` label, simulated shipment records, and explicit
