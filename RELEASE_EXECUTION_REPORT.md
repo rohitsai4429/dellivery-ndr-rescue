@@ -57,7 +57,9 @@ provider API call was made.
 - GitHub Actions CI run [#10](https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51976374923)
   completed **success** for that exact commit SHA.
 - This report update records the verified run; it does not change application
-  code. The resulting documentation-only commit will receive its own CI run.
+  code. Documentation-only follow-up commit
+  `b873c36f0de0681d348547e140abaa9eea10e21a` also passed GitHub Actions CI
+  run [#11](https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51976541095).
 
 ## Deployment blockers and remaining verification
 
