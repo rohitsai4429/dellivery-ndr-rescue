@@ -45,13 +45,14 @@
 - API errors return safe summaries without stack traces or raw credentials.
 
 ## 7. Login Rate Limiting & Brute-Force Protection
-- `backend/app/core/login_limiter.py` enforces a thread-safe sliding-window limit (10 failed attempts per 60s) on both `/api/auth/login` (keyed by client IP) and `/api/customer/auth/login` (keyed by client IP + email).
+- `backend/app/core/login_limiter.py` stores failed attempts in PostgreSQL so separate backend processes share the same sliding-window state (10 failed attempts per 60s) for `/api/auth/login` (client IP) and `/api/customer/auth/login` (client IP + email).
+- A transaction-scoped PostgreSQL advisory lock serializes threshold checks for each hashed key. Only HMAC/SHA-256 key digests are persisted; raw IP/email keys are not stored in the limiter table.
 - Exceeded limits return HTTP `429 Too Many Requests` with a `Retry-After` header. Successful login clears the failure counter.
-- Verified with regression tests in `backend/tests/test_login_limiter.py`.
+- Process-shared behavior is covered by `backend/tests/test_login_limiter_integration.py`; the test requires PostgreSQL and must be included in the release verification run.
 
 ## 8. Residual Risks & Recommendations
 - Enable `SESSION_COOKIE_SECURE=true` behind HTTPS in production.
-- Move login rate limiting to shared storage (e.g., Redis/Upstash) if running multiple backend replicas.
+- Confirm the PostgreSQL-shared limiter integration test against the intended non-production database before release; review cleanup/retention behavior for expired attempt rows under sustained traffic.
 - Add per-operator identity/RBAC if multiple staff members share a tenant.
 - Configure external secret manager (Render Env Secrets / AWS/GCP Secret Manager) instead of `.env` files in production.
 - Triage the 9 previously reported npm dependency advisories once network access to the npm registry is available.

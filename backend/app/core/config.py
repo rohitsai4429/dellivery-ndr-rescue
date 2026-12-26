@@ -2,7 +2,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     llm_fallback_provider: str = "groq"
     llm_timeout_seconds: float = 15.0
     llm_max_retries: int = 2
+    llm_max_output_tokens: int = Field(default=512, gt=0, le=8192)
     llm_cooldown_seconds: float = 60.0
     enable_deterministic_fallback: bool = True
     enable_live_llm_in_chat: bool = True
@@ -49,6 +50,7 @@ class Settings(BaseSettings):
 
     tms_base_url: str
     tms_api_key: str = ""
+    tms_provider: str = ""
     tms_use_mock: bool = True
     tms_rate_limit: int = 30
     tms_max_retries: int = 3

@@ -1,22 +1,24 @@
 # Official Dellivery TMS Verification
 
-**Checked:** 2026-12-23  
-**Official base URL:** `https://d1koyi9gmfyw6w.cloudfront.net/`  
-**Result:** Official live verification is **BLOCKED**. DNS returned no usable
-A/AAAA address for the host, so no authenticated request or sandbox write was
-made. The user has authorized isolated sandbox writes and confirmed the
-dedicated key is configured locally; the official integration is still not
-claimed as live-verified.
+**Checked:** 2026-12-26
+**Configured base URL:** `https://d1koyi9gmfyw6w.cloudfront.net/`
+**Result:** Official live verification is **BLOCKED**. The repository does not
+identify an actual TMS vendor, and no authoritative vendor documentation or
+OpenAPI specification was found. DNS returned no usable A/AAAA address for the
+configured host during this check. No authenticated request or sandbox write
+was made. This review does not assume authorization, sandbox availability, or
+that a configured local credential is valid.
 
 ## Documentation and access
 
-The supplied contract was used as the implementation reference. Direct
-requests to the base URL and conventional documentation locations (`/docs`
-and `/openapi.json`) could not be completed because DNS resolution failed.
-No official response schema beyond the supplied contract was observed. In
-particular, the response envelopes for NDR listing, shipment/timeline,
-pincode serviceability, action responses, and webhook events remain
-unconfirmed.
+The supplied client brief and repository contract were used as implementation
+references. They are not authoritative vendor documentation. Searches for the
+configured hostname, provider name, and API documentation did not identify an
+official provider document. Direct checks of the base URL and conventional
+documentation locations (`/docs` and `/openapi.json`) could not be completed
+because DNS resolution failed. No official response schema was observed. In
+particular, the response envelopes for NDR listing, shipment/timeline, pincode
+serviceability, action responses, and webhook events remain unconfirmed.
 
 No tenant or synthetic NDR was created in the official service. No live
 shipment actions, webhook registration, or credential authentication were
@@ -147,13 +149,33 @@ only top-level field names/types in diagnostics and stop dependent checks.
 Natural 429/5xx behavior is retried by the client but is not deliberately
 induced against the live service.
 
-## Exact schema details still needed for complete live verification
+## Inputs required before official integration work can proceed
 
-No separate documentation is required to begin: the supplied contract is
-implemented and the runner is ready. Once the service resolves, the runner
-will inspect actual payload keys/types. If the observed schema differs, the
-following exact details are needed before adapting or marking that part
-verified:
+The local contract is not enough to implement or verify an official adapter.
+Obtain these items from the TMS owner through an authenticated, authoritative
+channel before making requests:
+
+- Actual provider/vendor name and official developer portal/documentation URL.
+- Confirmed sandbox base URL and DNS/network access instructions.
+- Documented authentication scheme, credential provisioning process, scopes,
+  tenant binding, and required permissions for every read/write operation.
+- Written confirmation that the specific sandbox account and proposed
+  verification calls are authorized, whether any call can incur charges, and
+  whether synthetic writes are permitted.
+- Official request/response schemas and pagination rules for NDR listing,
+  shipment details/timeline, pincode serviceability, and each supported write
+  (reattempt, address update, prepaid conversion, RTO, and opt-out).
+- Webhook signature/authentication method, canonical signed bytes/headers,
+  event schemas, timestamp/replay rules, retry schedule, delivery guarantees,
+  and event/idempotency identifiers.
+- Published rate limits, timeout guidance, retryable/permanent error schemas,
+  and idempotency semantics.
+
+Until then the existing `TMSClient` is a contract-based adapter exercised only
+against the repository mock and HTTP stubs. Do not mark any endpoint as
+officially verified or enable its writes against a purported production TMS.
+
+The exact payload items still to verify include:
 
 - `POST /v1/sandbox/tenants`: the response field/path containing the generated
   tenant credential, to verify authentication with that newly created tenant.
@@ -170,13 +192,14 @@ verified:
 
 ## Remaining blockers
 
-1. Restore DNS/network access to the official sandbox; sandbox writes are
-   authorized and the dedicated key is configured locally.
-2. Provide a public HTTPS callback URL to test live registration. Confirm the
-   official NDR event envelope before mapping deliveries into shipment state
-   or customer messages.
-4. Start PostgreSQL to run database/migration integration checks. Docker was
-   unavailable in this run.
-5. Reconcile all assumed provider response fields and action-status vocabulary
-   against observed official responses before marking any endpoint
-   `VERIFIED LIVE`.
+1. Identify the actual TMS provider and supply its authoritative API contract.
+2. Confirm sandbox access, account permissions, and whether proposed calls can
+   incur charges; then explicitly authorize any external verification.
+3. Restore sandbox DNS/network access and provide an approved public HTTPS
+   callback URL if webhook registration is to be tested.
+4. Confirm official webhook authentication, event schema, delivery retries,
+   and idempotency before mapping events into shipment state or customer
+   messages.
+5. Reconcile every assumed response field, pagination rule, rate limit,
+   timeout/error behavior, and action-status vocabulary against official docs
+   and authorized sandbox evidence before marking an endpoint `VERIFIED LIVE`.

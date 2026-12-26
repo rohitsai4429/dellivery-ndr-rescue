@@ -290,6 +290,7 @@ class LLMService:
                 google_api_key=settings.google_api_key,
                 temperature=0,
                 timeout=settings.llm_timeout_seconds,
+                max_tokens=settings.llm_max_output_tokens,
                 max_retries=0,  # retries managed deterministically by LLMService
             ).with_structured_output(IntentResult)
         return self.model
@@ -320,6 +321,7 @@ class LLMService:
         payload = {
             "model": settings.groq_model,
             "temperature": 0,
+            "max_completion_tokens": settings.llm_max_output_tokens,
             "messages": [
                 {"role": "system", "content": INTENT_EXTRACTION_PROMPT},
                 {"role": "user", "content": context_json},

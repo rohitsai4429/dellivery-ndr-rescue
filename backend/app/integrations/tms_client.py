@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import hmac
 import random
 import re
 from datetime import UTC, datetime
@@ -10,23 +11,49 @@ import httpx
 
 from app.core.config import settings
 from app.integrations.rate_limiter import RateLimiter
+from app.integrations.tms_contract import (
+    ActionResult,
+    AddressChange,
+    DeliveryAttempt,
+    NDREvent,
+    NDRQuery,
+    Page,
+    PrepaidConversion,
+    RescheduleRequest,
+    RTOConfirmation,
+    Serviceability,
+    Shipment,
+    StatusUpdate,
+    TMSContractError,
+    TMSUnsupportedOperation,
+    WebhookRegistrationRequest,
+    WebhookRegistrationResult,
+    WebhookVerification,
+)
 
 _limiters: dict[tuple[str, str], RateLimiter] = {}
 
 
-class TMSContractError(RuntimeError):
-    pass
-
-
-class TMSClient:
-    def __init__(self, api_key: str | None = None, *, _bearer_auth: bool = True):
+class MockTMSAdapter:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        *,
+        _bearer_auth: bool = True,
+        provider_name: str | None = None,
+    ):
         resolved_api_key = settings.tms_api_key if api_key is None else api_key
         if not resolved_api_key or not resolved_api_key.strip():
             raise ValueError("A non-empty TMS API key is required")
         self.api_key = resolved_api_key.strip()
 
+        self.provider_name = provider_name or (
+            "mock" if settings.tms_use_mock else "legacy-http-contract"
+        )
         configured_base_url = (
-            settings.tms_mock_url if settings.tms_use_mock else settings.tms_base_url
+            settings.tms_mock_url
+            if self.provider_name == "mock"
+            else settings.tms_base_url
         ).rstrip("/")
         self.base_url = (
             configured_base_url
@@ -183,7 +210,7 @@ class TMSClient:
             "pincode": response.get("pincode", pincode),
             "valid_format": bool(re.fullmatch(r"[1-9][0-9]{5}", pincode)),
             "serviceable": serviceable,
-            "simulated": settings.tms_use_mock,
+            "simulated": self.provider_name == "mock",
         }
 
     async def list_ndr(
@@ -315,5 +342,237 @@ class TMSClient:
         )
         return {"success": True, **response}
 
+    # Provider-neutral typed operations. Legacy dict methods above remain for
+    # existing application callers and scripts while new adapters implement
+    # this stable semantic contract.
+    async def fetch_shipment(self, awb: str) -> Shipment:
+        return Shipment.model_validate(await self.get_shipment(awb))
+
+    async def list_ndrs(self, query: NDRQuery) -> Page:
+        raw = await self.list_ndr(
+            page=query.page,
+            status=query.status,
+            per_page=min(query.page_size, 50),
+            awb=query.awb,
+        )
+        return Page(
+            items=[NDREvent.model_validate(item) for item in raw["items"]],
+            page=query.page,
+            page_size=min(query.page_size, 50),
+            total=raw.get("total"),
+            next_page=raw.get("next_page"),
+        )
+
+    async def get_delivery_attempts(self, awb: str) -> list[DeliveryAttempt]:
+        timeline = await self.get_timeline(awb)
+        return [
+            DeliveryAttempt.model_validate(
+                {"awb": awb, "attempt_number": index, **event}
+            )
+            for index, event in enumerate(timeline, start=1)
+            if isinstance(event, dict)
+        ]
+
+    async def check_serviceability(self, pincode: str) -> Serviceability:
+        return Serviceability.model_validate(await self.check_pincode(pincode))
+
+    async def update_status(
+        self, request: StatusUpdate, idempotency_key: str
+    ) -> ActionResult:
+        raise TMSUnsupportedOperation("update_status")
+
+    async def reschedule_delivery(
+        self, request: RescheduleRequest, idempotency_key: str
+    ) -> ActionResult:
+        result = await self.execute_action(
+            request.awb,
+            "reschedule",
+            {
+                "delivery_date": request.delivery_date.isoformat(),
+                "slot": request.slot,
+                "note": request.note,
+            },
+            idempotency_key,
+        )
+        return ActionResult.model_validate(result)
+
+    async def change_address(
+        self, request: AddressChange, idempotency_key: str
+    ) -> ActionResult:
+        result = await self.execute_action(
+            request.awb,
+            "update_address",
+            request.model_dump(exclude={"awb"}),
+            idempotency_key,
+        )
+        return ActionResult.model_validate(result)
+
+    async def convert_to_prepaid(
+        self, request: PrepaidConversion, idempotency_key: str
+    ) -> ActionResult:
+        if not request.customer_confirmed:
+            raise ValueError("Prepaid conversion requires customer confirmation")
+        result = await self.execute_action(
+            request.awb, "switch_prepaid", {}, idempotency_key
+        )
+        return ActionResult.model_validate(result)
+
+    async def confirm_rto(
+        self, request: RTOConfirmation, idempotency_key: str
+    ) -> ActionResult:
+        result = await self.execute_action(
+            request.awb,
+            "confirm_rto",
+            {"reason": request.reason},
+            idempotency_key,
+        )
+        return ActionResult.model_validate(result)
+
+    async def opt_out(self, awb: str, idempotency_key: str) -> ActionResult:
+        result = await self.execute_action(awb, "opt_out", {}, idempotency_key)
+        return ActionResult.model_validate(result)
+
+    async def register_webhook_contract(
+        self, request: WebhookRegistrationRequest
+    ) -> WebhookRegistrationResult:
+        await self.request(
+            "POST",
+            "/v1/webhooks",
+            json={"url": request.url},
+            idempotency_key=request.idempotency_key,
+            parse_json=False,
+        )
+        return WebhookRegistrationResult(registered=True)
+
+    async def verify_webhook(
+        self, headers: dict[str, str], raw_body: bytes, verification_context: dict[str, str]
+    ) -> WebhookVerification:
+        # The existing local callback is authenticated by an opaque URL token.
+        # This says nothing about an unknown provider's signature contract.
+        expected = verification_context.get("registered_callback_token", "")
+        presented = verification_context.get("callback_token", "")
+        verified = bool(expected) and hmac.compare_digest(expected, presented)
+        return WebhookVerification(
+            verified=verified,
+            mechanism="mock-callback-token",
+            reason=None if verified else "callback_token_mismatch",
+        )
+
     async def close(self):
         await self.client.aclose()
+
+
+class TMSClient:
+    """Backwards-compatible façade over the configured provider adapter."""
+
+    def __init__(self, api_key: str | None = None, *, _bearer_auth: bool = True):
+        from app.integrations.tms_registry import create_tms_adapter
+
+        self._adapter = create_tms_adapter(
+            api_key=api_key,
+            bearer_auth=_bearer_auth,
+        )
+
+    def __getattr__(self, name: str):
+        return getattr(self._adapter, name)
+
+    @classmethod
+    async def create_sandbox_tenant(
+        cls, name: str, idempotency_key: str | None = None
+    ) -> dict:
+        client = cls(api_key="sandbox-tenant-bootstrap", _bearer_auth=False)
+        try:
+            return await client.request(
+                "POST",
+                "/v1/sandbox/tenants",
+                json={"name": name},
+                idempotency_key=idempotency_key
+                or hashlib.sha256(name.encode("utf-8")).hexdigest(),
+            )
+        finally:
+            await client.close()
+
+    async def get_shipment(self, awb: str) -> dict:
+        method = getattr(self._adapter, "get_shipment", None)
+        if method is not None:
+            return await method(awb)
+        return (await self._adapter.fetch_shipment(awb)).model_dump()
+
+    async def get_timeline(self, awb: str) -> list:
+        method = getattr(self._adapter, "get_timeline", None)
+        if method is not None:
+            return await method(awb)
+        return [item.model_dump() for item in await self._adapter.get_delivery_attempts(awb)]
+
+    async def list_ndr(
+        self, page: int = 1, *, status: str = "open", per_page: int = 50,
+        awb: str | None = None,
+    ) -> dict:
+        method = getattr(self._adapter, "list_ndr", None)
+        if method is not None:
+            return await method(page=page, status=status, per_page=per_page, awb=awb)
+        result = await self._adapter.list_ndrs(
+            NDRQuery(status=status, page=page, page_size=per_page, awb=awb)
+        )
+        return result.model_dump()
+
+    async def check_pincode(self, pincode: str) -> dict:
+        method = getattr(self._adapter, "check_pincode", None)
+        if method is not None:
+            return await method(pincode)
+        return (await self._adapter.check_serviceability(pincode)).model_dump()
+
+    async def execute_action(
+        self, awb: str, action: str, payload: dict, idempotency_key: str
+    ) -> dict:
+        method = getattr(self._adapter, "execute_action", None)
+        if method is not None:
+            return await method(awb, action, payload, idempotency_key)
+        if action == "reschedule":
+            request = RescheduleRequest(
+                awb=awb, delivery_date=payload["delivery_date"],
+                slot=payload["slot"], note=payload.get("note"),
+            )
+            result = await self._adapter.reschedule_delivery(request, idempotency_key)
+        elif action == "update_address":
+            result = await self._adapter.change_address(
+                AddressChange(awb=awb, **payload), idempotency_key
+            )
+        elif action == "switch_prepaid":
+            result = await self._adapter.convert_to_prepaid(
+                PrepaidConversion(awb=awb, customer_confirmed=True), idempotency_key
+            )
+        elif action == "confirm_rto":
+            result = await self._adapter.confirm_rto(
+                RTOConfirmation(awb=awb, reason=payload["reason"]), idempotency_key
+            )
+        elif action == "opt_out":
+            result = await self._adapter.opt_out(awb, idempotency_key)
+        else:
+            raise ValueError("Unsupported action")
+        return result.model_dump()
+
+    async def register_webhook(self, url: str) -> dict:
+        method = getattr(self._adapter, "register_webhook", None)
+        if method is not None:
+            return await method(url)
+        key = hashlib.sha256(url.encode("utf-8")).hexdigest()
+        result = await self._adapter.register_webhook_contract(
+            WebhookRegistrationRequest(url=url, idempotency_key=key)
+        )
+        return result.model_dump()
+
+    async def request(self, *args, **kwargs) -> dict:
+        method = getattr(self._adapter, "request", None)
+        if method is None:
+            raise TMSUnsupportedOperation("raw_provider_request")
+        return await method(*args, **kwargs)
+
+    async def create_sandbox_ndr(self, **kwargs) -> dict:
+        method = getattr(self._adapter, "create_sandbox_ndr", None)
+        if method is None:
+            raise TMSUnsupportedOperation("create_sandbox_ndr")
+        return await method(**kwargs)
+
+    async def close(self) -> None:
+        await self._adapter.close()

@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+import respx
+from pydantic import ValidationError
 
 from app.agents.graph import run_conversation_turn
 from app.agents.intents import Intent, Language
@@ -15,7 +17,7 @@ from app.agents.llm import (
     LLMService,
 )
 from app.agents.safety import safety_engine
-from app.core.config import settings
+from app.core.config import Settings, settings
 
 
 def _make_intent(intent: Intent = Intent.RESCHEDULE, language: Language = Language.ENGLISH) -> IntentResult:
@@ -334,3 +336,54 @@ async def test_18_stop_overrides_normal_processing():
     assert state["intent"] == "opt_out"
     assert state["pending_action"] == "opt_out"
     assert state["confirmation_received"] is False
+
+
+def test_gemini_model_uses_configured_output_token_cap(service, monkeypatch):
+    captured = {}
+
+    class FakeModel:
+        def with_structured_output(self, _schema):
+            return self
+
+    def fake_constructor(**kwargs):
+        captured.update(kwargs)
+        return FakeModel()
+
+    monkeypatch.setattr(settings, "llm_max_output_tokens", 73)
+    monkeypatch.setattr("app.agents.llm.ChatGoogleGenerativeAI", fake_constructor)
+    service.model = None
+
+    service.get_model()
+
+    assert captured["max_tokens"] == 73
+
+
+def test_llm_output_token_cap_rejects_invalid_configuration():
+    base = {"database_url": "postgresql+asyncpg://127.0.0.1/test"}
+    assert Settings(**base).llm_max_output_tokens == 512
+    assert Settings(**base, llm_max_output_tokens=8192).llm_max_output_tokens == 8192
+    for value in (0, -1, 8193):
+        with pytest.raises(ValidationError):
+            Settings(**base, llm_max_output_tokens=value)
+
+
+@pytest.mark.asyncio
+async def test_groq_request_uses_configured_output_token_cap(service, monkeypatch):
+    monkeypatch.setattr(settings, "llm_max_output_tokens", 91)
+    intent = _make_intent().model_dump(mode="json")
+    with respx.mock as router:
+        route = router.post(
+            f"{settings.groq_base_url.rstrip('/')}/chat/completions"
+        ).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(intent)}}],
+                    "usage": {"prompt_tokens": 12, "completion_tokens": 8},
+                },
+            )
+        )
+        await service._call_groq("{}")
+
+    request_body = json.loads(route.calls.last.request.content)
+    assert request_body["max_completion_tokens"] == 91

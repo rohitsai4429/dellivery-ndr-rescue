@@ -6,6 +6,35 @@ deployed or changed in hosted infrastructure.
 
 ## Current verification evidence
 
+### Follow-up review from checkpoint `daa7ff1` (2026-12-26)
+
+- Inspected current official provider documentation without making provider
+  API calls. Google currently lists `gemini-3.5-flash-lite`; Groq currently
+  lists `openai/gpt-oss-120b`. This verifies catalog presence only, not the
+  project's credentials, account permissions, quotas, billing, or live
+  behavior.
+- Added bounded `LLM_MAX_OUTPUT_TOKENS` (default `512`, valid 1–8192) to both
+  provider requests. Updated fallback and provider request regression suite:
+  **17 passed**. No external provider calls were made.
+- Final safe backend run:
+  `python -m pytest -q -m "not integration and not external"` — **132 passed,
+  7 deselected**. The 7 include external provider tests and database/service
+  integration tests; they are not represented as having passed.
+- Full Ruff run: **passed**. The PostgreSQL two-process shared login limiter
+  test was separately run against `dellivery_release_clean_20261226` —
+  **1 passed**.
+- Frontend Vitest: **5 passed**; typecheck: **passed**; lint (`tsc --noEmit`):
+  **passed**; production build: **passed**. Build emitted two Zod/Rollup
+  annotation warnings. Vercel JSON and Render YAML parse successfully.
+- Empty local PostgreSQL migration: **16 tables, 14 foreign keys**, head
+  `f7a1c9d2e4b6`; no working or production database was used for that check.
+- Corrected the official TMS evidence and security/AI documentation. The TMS
+  provider still cannot be identified from an authoritative source, and its
+  configured hostname had no usable DNS address in the check. No official
+  request was made. The TMS remains **BLOCKED**.
+- No deployment, hosted-service, production-database, or billable API action
+  was performed.
+
 - Backend suite: `pytest -q -m "not external"` — **132 passed, 4 deselected**.
   The four deselected tests are the external Gemini integration cases in
   `backend/tests/test_llm_live.py`. They call a third-party service and were
@@ -107,6 +136,14 @@ deployed or changed in hosted infrastructure.
    service. They need an approved, bounded run before claiming live provider
    readiness.
 5. `FINAL_SMOKE_TEST.md` remains unrun against an approved hosted target.
+6. The Render Blueprint still selects mock TMS mode and disables live LLM
+   requests. Official TMS credentials/contracts and the approved AI provider
+   billing/quota configuration must be supplied and verified before enabling
+   either production integration.
+7. The login limiter keys operations attempts using the ASGI client address.
+   Reverse-proxy forwarding and trusted-proxy behavior for the Render runtime
+   have not been verified; confirm the platform's proxy chain before relying
+   on per-client-IP operations throttling in production.
 
 ## Changed technical files
 
