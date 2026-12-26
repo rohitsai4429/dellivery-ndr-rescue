@@ -71,10 +71,10 @@ deployed or changed in hosted infrastructure.
   emits two harmless Rollup warnings about Zod package purity annotations;
   Recharts 2.x emits an npm deprecation notice. No major dependency upgrade was
   made.
-- Render YAML and Vercel JSON parse successfully. Render service name implies
-  `dellivery-ndr-rescue.onrender.com`; DNS resolves. The host was not sent an
-  HTTP request because this audit does not need to wake or alter hosted
-  services. Vercel project ownership and deployment domain are not verified.
+- Render YAML and Vercel configuration parse successfully. Render service
+  ownership and deployment domains have not been verified; any DNS resolution
+  for a name derived from a service label is not evidence of deployment.
+  Vercel project ownership and deployment domain are also not verified.
 - Local CORS test: configured origin preflight returned 200 and reflected the
   configured origin; an unconfigured origin returned 400 and was not reflected.
   The local development cookie setting is `false`; the Render Blueprint sets
@@ -120,10 +120,11 @@ deployed or changed in hosted infrastructure.
   required environment entries. The Blueprint remains on Render Free, which
   is not a production availability guarantee; migrations require a serialized
   owner-operated one-off step before backend startup.
-- Vercel rewrites `/api/*`, `/health`, and `/ready` to the expected Render
-  hostname before the SPA fallback. The browser uses relative API paths, so
-  requests and cookies stay on the frontend origin. The live Vercel project
-  and custom domain are not available for verification.
+- Vercel routes `/api/*`, `/health`, and `/ready` through a serverless proxy
+  before the SPA fallback. The proxy reads its HTTPS backend origin from
+  `API_BACKEND_ORIGIN`; the browser uses relative API paths, so requests and
+  cookies stay on the frontend origin. The live Vercel project and custom
+  domain are not available for verification.
 - CORS is credentialed with exact configured origins, not `*`. Session cookies
   are HttpOnly and SameSite=Lax; production Secure is enabled in Render config.
   Session signing and tenant/encryption keys are environment-provided; no

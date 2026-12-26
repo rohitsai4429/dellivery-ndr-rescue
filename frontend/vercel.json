@@ -1,21 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://dellivery-ndr-rescue.onrender.com/api/:path*"
+      "destination": "/api/proxy/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://dellivery-ndr-rescue.onrender.com/health"
+      "destination": "/api/proxy/__health"
     },
     {
       "source": "/ready",
-      "destination": "https://dellivery-ndr-rescue.onrender.com/ready"
+      "destination": "/api/proxy/__ready"
     },
     {
       "source": "/(.*)",

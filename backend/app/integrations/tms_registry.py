@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from importlib.metadata import entry_points
+from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlparse
 
@@ -69,10 +70,24 @@ def registered_tms_adapters() -> tuple[str, ...]:
 
 def validate_tms_startup_config() -> str:
     provider = configured_tms_provider()
-    if settings.app_env.strip().lower() in {"prod", "production"}:
-        if settings.tms_use_mock or provider == "mock":
+    is_production = settings.app_env.strip().lower() in {"prod", "production"}
+    demo_mock_allowed = (
+        is_production
+        and provider == "mock"
+        and settings.tms_use_mock
+        and settings.enable_demo_mode
+        and settings.allow_production_mock_tms
+    )
+    if settings.allow_production_mock_tms and not demo_mock_allowed:
+        raise RuntimeError(
+            "ALLOW_PRODUCTION_MOCK_TMS is only valid for an explicitly enabled "
+            "production mock demo"
+        )
+    if is_production:
+        if (settings.tms_use_mock or provider == "mock") and not demo_mock_allowed:
             raise RuntimeError(
-                "Production startup refused: mock TMS mode is not allowed"
+                "Production startup refused: mock TMS requires "
+                "ALLOW_PRODUCTION_MOCK_TMS=true and ENABLE_DEMO_MODE=true"
             )
         if not settings.tms_provider.strip():
             raise RuntimeError(
@@ -89,8 +104,28 @@ def validate_tms_startup_config() -> str:
             raise RuntimeError(
                 "Dellivery TMS selected but DELLIVERY_TMS_BASE_URL is not a valid URL"
             )
-        if settings.app_env.strip().lower() in {"prod", "production"} and parsed_url.scheme != "https":
+        if is_production and parsed_url.scheme != "https":
             raise RuntimeError("Production Dellivery TMS base URL must use HTTPS")
+    if provider == "mock":
+        mock_url = settings.tms_mock_url.strip()
+        parsed_mock_url = urlparse(
+            mock_url if "://" in mock_url else f"http://{mock_url}"
+        )
+        if (
+            parsed_mock_url.scheme not in {"http", "https"}
+            or not parsed_mock_url.hostname
+        ):
+            raise RuntimeError("Mock TMS requires a valid TMS_MOCK_URL")
+        if is_production:
+            hostname = parsed_mock_url.hostname.lower()
+            try:
+                is_loopback = ip_address(hostname).is_loopback
+            except ValueError:
+                is_loopback = hostname == "localhost"
+            if is_loopback:
+                raise RuntimeError(
+                    "Production Mock TMS URL must target the configured Render mock service"
+                )
     return provider
 
 

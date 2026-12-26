@@ -4,6 +4,7 @@ import { App } from './App'
 import { formatINR, formatLanguage, formatReason } from './lib/utils'
 
 beforeEach(() => {
+  vi.stubEnv('VITE_COMPETITION_DEMO_MODE', 'false')
   localStorage.removeItem('dellivery-theme')
   localStorage.removeItem('dellivery-sidebar-collapsed')
   document.documentElement.classList.remove('dark')
@@ -60,12 +61,24 @@ describe('Dellivery NDR Rescue AI Frontend', () => {
     expect(screen.getByText('Customer Login')).toBeInTheDocument()
   })
 
+  it('shows the persistent simulated-TMS disclosure in competition demo mode', () => {
+    vi.stubEnv('VITE_COMPETITION_DEMO_MODE', 'true')
+    window.history.pushState({}, '', '/')
+    render(<App />)
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'DEMO MODE — SIMULATED TMS DATA'
+    )
+    expect(screen.getByText(/no carrier is updated/i)).toBeInTheDocument()
+  })
+
   it('renders isolated customer chat demo without admin login', async () => {
     window.history.pushState({}, '', '/chat')
     render(<App />)
     await waitFor(() => {
       expect(screen.getByText('DLV-DEMO-001')).toBeInTheDocument()
     })
+    expect(screen.getByText('Simulated')).toBeInTheDocument()
     expect(screen.getByText(/Select a shipment to begin/i)).toBeInTheDocument()
   })
 

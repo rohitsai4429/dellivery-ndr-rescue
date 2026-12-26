@@ -50,7 +50,9 @@ This file intentionally contains names and policy, never secret values.
 ## Frontend build variables
 
 No secret may use a `VITE_*` variable. API calls are relative and are routed
-through `frontend/vercel.json`; there is no required API-key frontend value.
+through the Vercel proxy function. Set `API_BACKEND_ORIGIN` as a server-side
+Vercel environment variable to the verified HTTPS backend origin; there is no
+required API-key frontend value.
 
 ## Checklist before enabling traffic
 

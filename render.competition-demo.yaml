@@ -1,0 +1,84 @@
+# Use instead of render.yaml to create an isolated, explicitly labelled
+# competition demo. It does not modify the live Dellivery service.
+services:
+  - type: web
+    name: dellivery-ndr-rescue-competition-demo
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: TMS_MOCK_URL
+        fromService:
+          name: dellivery-ndr-rescue-mock-competition-demo
+          type: pserv
+          property: hostport
+      - key: TMS_PROVIDER
+        value: mock
+      - key: TMS_USE_MOCK
+        value: "true"
+      - key: ALLOW_PRODUCTION_MOCK_TMS
+        value: "true"
+      - key: TMS_RATE_LIMIT
+        value: "30"
+      - key: TMS_MAX_RETRIES
+        value: "3"
+      - key: TMS_TIMEOUT_SECONDS
+        value: "15"
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "false"
+      - key: ENABLE_DEMO_MODE
+        value: "true"
+      - key: ENABLE_LIVE_LLM_IN_CHAT
+        value: "false"
+      - key: EVALUATION_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: TENANT_FINGERPRINT_KEY
+        sync: false
+      - key: OPERATIONS_TENANT_KEYS
+        sync: false
+      - key: DEMO_TMS_API_KEY
+        sync: false
+      - key: OTP_HMAC_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SESSION_TTL_HOURS
+        value: "12"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
+
+  - type: pserv
+    name: dellivery-ndr-rescue-mock-competition-demo
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./mock_tms/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: "10000"

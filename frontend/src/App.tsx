@@ -31,10 +31,25 @@ const queryClient = new QueryClient({
 })
 
 export function App() {
+  const competitionDemoMode =
+    import.meta.env.VITE_COMPETITION_DEMO_MODE === 'true'
+
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
+          {competitionDemoMode && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="sticky top-0 z-[60] border-b border-amber-400 bg-amber-300 px-3 py-2 text-center text-xs font-bold tracking-wide text-amber-950 sm:text-sm"
+            >
+              DEMO MODE — SIMULATED TMS DATA
+              <span className="ml-1 font-medium tracking-normal">
+                Shipment records and TMS actions are simulated; no carrier is updated.
+              </span>
+            </div>
+          )}
           <Suspense fallback={<div role="status" className="p-6 text-sm text-gray-500">Loading page…</div>}>
           <Routes>
             <Route path="/" element={<LandingPage />} />

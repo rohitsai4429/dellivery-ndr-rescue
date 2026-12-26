@@ -166,8 +166,9 @@ function DemoChatPage() {
             </button>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            No admin key required. Conversations persist to PostgreSQL and write back to the{' '}
-            {shipmentsQuery.data?.tms_mode === 'mock' ? 'local Mock TMS' : 'configured TMS provider'}.
+            No admin key required. This isolated demo uses simulated shipment records and a{' '}
+            {shipmentsQuery.data?.tms_mode === 'mock' ? 'Mock TMS simulator' : 'configured TMS provider'}.
+            {shipmentsQuery.data?.tms_mode === 'mock' && ' No actual carrier is updated.'}
           </p>
         </div>
 
@@ -193,6 +194,11 @@ function DemoChatPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-900 truncate">{item.awb}</span>
+                  {item.simulated && (
+                    <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-900">
+                      Simulated
+                    </span>
+                  )}
                   <StatusBadge status={item.status} />
                 </div>
                 <div className="text-[11px] text-slate-600 mt-0.5 truncate">

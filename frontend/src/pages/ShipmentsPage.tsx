@@ -17,6 +17,8 @@ import { formatDateTime, formatLanguage, formatReason } from '../lib/utils'
 import { StatusBadge } from '../components/StatusBadge'
 
 export function ShipmentsPage() {
+  const competitionDemoMode =
+    import.meta.env.VITE_COMPETITION_DEMO_MODE === 'true'
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
@@ -231,6 +233,11 @@ export function ShipmentsPage() {
                   >
                     <td className="px-4 py-3 font-medium text-teal-700 whitespace-nowrap">
                       {item.awb}
+                      {competitionDemoMode && (
+                        <span className="ml-2 text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                          Simulated
+                        </span>
+                      )}
                       {item.opted_out && (
                         <span className="ml-2 text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
                           STOP
@@ -298,6 +305,11 @@ export function ShipmentsPage() {
                 <h3 className="text-base font-semibold text-slate-900">
                   {detailQuery.data?.awb || 'Shipment Details'}
                 </h3>
+                {competitionDemoMode && (
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    Simulated shipment record
+                  </p>
+                )}
                 <p className="text-xs text-slate-500">
                   {detailQuery.data?.brand_name} · {formatReason(detailQuery.data?.ndr_reason)}
                 </p>
@@ -374,6 +386,11 @@ export function ShipmentsPage() {
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
                       TMS Actions ({detailQuery.data.actions.length})
                     </h4>
+                    {competitionDemoMode && (
+                      <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                        Simulated TMS actions only — no carrier update was sent.
+                      </p>
+                    )}
                     {!detailQuery.data.actions.length ? (
                       <p className="text-xs text-slate-400">No TMS write-back actions yet.</p>
                     ) : (

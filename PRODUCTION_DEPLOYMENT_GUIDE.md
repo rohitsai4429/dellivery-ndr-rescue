@@ -7,8 +7,21 @@ current application is not production ready; this guide is a gated plan.
 
 - Close the blockers in [FINAL_PRODUCTION_READINESS.md](FINAL_PRODUCTION_READINESS.md).
 - Confirm the actual Vercel project/domain and Render service/hostname in the
-  relevant owner accounts. Current `dellivery-ndr-rescue.onrender.com` is only
-  a configured assumption.
+  relevant owner accounts. The Vercel Function requires the verified Render
+  origin through Vercel's `API_BACKEND_ORIGIN`; no backend URL is hardcoded.
+- Choose exactly one deployment target: `render.competition-demo.yaml` creates
+  an isolated demo backend and private Mock TMS service; `render.yaml` remains
+  the live Dellivery stack. Do not repoint or overwrite an existing live
+  service with the demo configuration. Verify the paid Mock TMS service plan.
+- For the competition demo, configure `VITE_COMPETITION_DEMO_MODE=true` in
+  Vercel and set `API_BACKEND_ORIGIN` to the actual HTTPS origin from the demo
+  backend's Render dashboard. `frontend/vercel.json` routes requests through
+  `frontend/api/proxy/[...path].ts`, which reads this variable at runtime.
+- The production mock exception is narrowly gated by
+  `ALLOW_PRODUCTION_MOCK_TMS=true`, `TMS_PROVIDER=mock`,
+  `TMS_USE_MOCK=true`, and `ENABLE_DEMO_MODE=true`. It does not change
+  authentication, tenant isolation, authorization, validation, rate limiting,
+  secure cookies, or audit/event logging.
 - Supply the TMS-owner-confirmed `DELLIVERY_TMS_BASE_URL` and
   `DELLIVERY_TMS_PROVISIONING_API_KEY`; complete authorized sandbox contract
   tests. The hostname and official response/webhook schemas are not yet
@@ -42,9 +55,10 @@ current application is not production ready; this guide is a gated plan.
    [PRODUCTION_ACCEPTANCE_TESTS.md](PRODUCTION_ACCEPTANCE_TESTS.md), including
    official sandbox checks separately from local checks.
 8. Enable official TMS and live AI only after the relevant gates pass and the
-   owner approves their credentials/charges. The Blueprint selects Dellivery
+   owner approves their credentials/charges. `render.yaml` selects Dellivery
    with mock TMS off and leaves live LLM off; missing base URL or credentials
-   must be resolved before startup/provisioning.
+   must be resolved before startup/provisioning. The competition-demo
+   Blueprint is a separate, explicitly simulated configuration.
 9. Monitor errors, health, provider fallback, queue/scheduler status, and
    database saturation through the approved monitoring system.
 

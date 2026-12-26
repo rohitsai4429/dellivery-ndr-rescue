@@ -20,6 +20,8 @@ Never commit live values or paste them into support logs.
 - `EVALUATION_CREDENTIAL_ENCRYPTION_KEY`
 - `EVALUATION_CREDENTIAL_ENCRYPTION_KEYS`
 - `TMS_USE_MOCK`
+- `ALLOW_PRODUCTION_MOCK_TMS`
+- `TMS_PROVIDER`
 - `TMS_BASE_URL`
 - `TMS_API_KEY`
 - `TMS_MOCK_URL`
@@ -59,6 +61,9 @@ Never commit live values or paste them into support logs.
 - `REMINDER_POLL_SECONDS`
 - `VOICE_PROVIDER`
 - Frontend build variable: `VITE_GOOGLE_CLIENT_ID`
+- Competition-demo frontend build variable:
+  `VITE_COMPETITION_DEMO_MODE=true` (public, for every Vercel environment
+  targeting Mock TMS)
 
 ## Before enabling traffic
 
@@ -66,6 +71,14 @@ Never commit live values or paste them into support logs.
 - Use unique, high-entropy keys per environment and a deliberate rotation plan.
 - Keep the demo key separate from every tenant key. Do not use production
   customer credentials in demo/mock flows.
+- Production Mock TMS is permitted only for the competition demo when
+  `APP_ENV=production`, `TMS_PROVIDER=mock`, `TMS_USE_MOCK=true`,
+  `ALLOW_PRODUCTION_MOCK_TMS=true`, and `ENABLE_DEMO_MODE=true` are all set.
+  The live Dellivery mode uses `TMS_PROVIDER=dellivery`,
+  `TMS_USE_MOCK=false`, and `ALLOW_PRODUCTION_MOCK_TMS=false`.
+- The frontend banner is controlled independently by the Vercel build-time
+  `VITE_COMPETITION_DEMO_MODE` value; set it to `true` only for the demo and
+  verify the backend's actual `tms_provider`/`tms_mode` via `/ready`.
 - Keep evaluation routes disabled unless the deployment is specifically
   authorized for that purpose.
 - Confirm provider database TLS, connection limits, backup retention, and

@@ -1,7 +1,8 @@
 # Release Execution Report
 
-**As of:** 2026-12-26 16:22 IST
-**Decision:** NOT READY for production or final submission. No deployment or
+**As of:** 2026-12-26
+**Decision:** Demo deployment preparation is implemented; hosted deployment and
+verification remain pending. No production migration, hosted deployment, or
 live TMS request has been made.
 
 ## Completed
@@ -9,36 +10,45 @@ live TMS request has been made.
 - Implemented the Dellivery adapter and tenant-scoped encrypted provisioning,
   shipment actions, and `ndr.created` webhook processing. Verification so far
   is mocked only.
-- Render explicitly selects `TMS_PROVIDER=dellivery` with mock mode off.
-  Local configuration and CI explicitly select the mock. Production startup
-  rejects mock mode and fails closed when the Dellivery URL is missing or
-  invalid; it does not silently fall back.
-- The workflow uses `npm ci`; the smoke runner and deployment docs require an
-  owner-confirmed TMS URL and make no hostname assumption.
+- `render.yaml` continues to select `TMS_PROVIDER=dellivery` with mock mode
+  off. The separate `render.competition-demo.yaml` selects Mock TMS for
+  production only with the explicit `ALLOW_PRODUCTION_MOCK_TMS=true` gate and
+  demo endpoints enabled. Conflicting configurations fail closed; Dellivery
+  failures do not fall back to mock.
+- The frontend displays a persistent `DEMO MODE — SIMULATED TMS DATA` notice
+  when Vercel's `VITE_COMPETITION_DEMO_MODE=true`; shipment rows and TMS action
+  history also identify simulated data/actions.
+- The Vercel proxy function reads and validates the actual Render origin from
+  the server-side `API_BACKEND_ORIGIN`; no frontend/backend deployment URL is
+  hardcoded in the demo configuration.
 - The backend container does not run migrations at startup. Local Compose has
   a separate migration service.
 
 ## CI and local verification
 
-- Latest visible remote GitHub Actions run: [CI run #4](https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51933563047)
-  passed all three jobs (backend, frontend, hygiene) for commit
-  `7af5488f3e27aef2d9c1281a5f912badb0206db6`. This run predates the current
-  release changes; those changes have not been pushed, so they have no remote
-  CI result yet.
-- Local backend Ruff passed; deterministic backend tests: **141 passed,
-  7 deselected**; focused TMS tests: **33 passed**; smoke-runner tests:
-  **4 passed**.
-- Frontend `npm ci`, typecheck, lint, **5 tests**, and production build passed.
+- Baseline commit: `43b0c0b1c0c8874e63957154461c6d55d8f129df` on `main`;
+  local `main` matched `origin/main` before these changes. Remote CI for the
+  demo-preparation commit is pending until the local checks pass and it is
+  pushed.
+- Backend Ruff passed; deterministic backend suite: **146 passed, 7
+  deselected**. The production mock-mode gate is covered by the suite.
+- Frontend unit tests: **10 passed**; Playwright E2E: **3 passed**; typecheck,
+  lint, and production build passed. Playwright logged expected local Vite
+  proxy connection-refused warnings for API routes not stubbed by those tests.
   Build emitted two existing Zod/Rollup annotation warnings.
-- Current source has one Alembic head: `d8e4f1a6b2c9`. Deployment YAML and
-  Vercel JSON parse successfully.
+- Alembic reports one head: `d8e4f1a6b2c9`. Both Render Blueprints parse and
+  their live/demo provider settings and private Mock TMS reference validate.
+  Vercel's supported JSON config routes API and health requests to the proxy
+  function; the function validates the configured HTTPS origin. No remote URL
+  was tested.
 
 ## Deployment status and owner inputs
 
 Render and Vercel configurations are prepared, but no service was deployed or
-externally verified. The Vercel rewrite targets
-`https://dellivery-ndr-rescue.onrender.com`; this is configuration, not a
-verified deployment URL. There are no verified production URLs to report.
+externally verified. The demo Blueprint creates a separate backend and private
+Mock TMS service and wires its `hostport` into `TMS_MOCK_URL`. Set Vercel
+`API_BACKEND_ORIGIN` to the verified public URL for that demo backend. There
+are no verified deployment URLs to report.
 
 Before deployment, the owner must provide or verify:
 
@@ -47,18 +57,19 @@ Before deployment, the owner must provide or verify:
 - Render/Vercel project ownership, final domains, and secret-store access;
   final `CORS_ORIGINS`; SMTP and OTP configuration; tenant operations,
   fingerprint, and encryption keys.
-- Owner-confirmed HTTPS `DELLIVERY_TMS_BASE_URL`,
+- For live mode only, owner-confirmed HTTPS `DELLIVERY_TMS_BASE_URL`,
   `DELLIVERY_TMS_PROVISIONING_API_KEY`, and authorization for a separate
-  read-only sandbox tenant key in `TMS_API_KEY`.
+  read-only sandbox tenant key in `TMS_API_KEY`. These are not required for
+  competition-demo Mock TMS mode.
 - Confirmation of tenant-provisioning and API response envelopes, the
   `ndr.created` event shape, webhook retry/delivery guarantees, idempotency
   semantics, and permission to register the public callback.
 - An owner-approved serialized one-off migration window and operator.
 
-With no official TMS URL/credentials, the production Blueprint intentionally
-does not switch to mock; startup fails closed. The checked-in example and CI
-select mock explicitly for local/test use. A publicly hosted mock demo would
-need a separately approved non-production configuration.
+Use `render.competition-demo.yaml` for the explicitly labelled competition
+demo and configure its protected values as documented in `DEPLOYMENT_GUIDE.md`.
+`render.yaml` remains the separate live Dellivery configuration. Never use
+mock mode as an automatic fallback after a live provider error.
 
 ## One-off database migration procedure — not executed
 
@@ -133,7 +144,9 @@ provider.
 
 ## Final submission readiness
 
-**Blocked.** Local mocked checks pass, but remote CI has not evaluated the
-current changes, the production database migration has not been authorized or
-run, official TMS live verification is pending owner inputs, and Render/
-Vercel services and URLs have not been verified.
+**Hosted release pending.** Local verification passed; remote CI for the
+final commit will be recorded after push. The production database migration
+still requires verified backup/restore and documented owner approval; official
+live TMS verification is pending owner inputs; and Render/Vercel services,
+deployed health checks, and frontend-to-backend connectivity are not
+verified. Do not claim deployment complete.

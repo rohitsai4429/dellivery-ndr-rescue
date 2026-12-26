@@ -13,17 +13,18 @@ Browser
 ```
 
 The browser uses same-origin relative `/api` paths. `frontend/vercel.json`
-rewrites them to `https://dellivery-ndr-rescue.onrender.com`; the Render
-hostname is a configuration assumption, not evidence that the intended
-service exists there. The rewrite keeps browser session cookies on the Vercel
-origin. Final Vercel domains, Render service ownership, and actual hosted
-behavior have not been verified.
+routes API and health requests through a Vercel Function, which forwards them
+to the HTTPS origin supplied through `API_BACKEND_ORIGIN`; no backend URL is
+hardcoded. The proxy keeps browser session cookies on the Vercel origin.
+Final Vercel domains, Render service ownership, and actual hosted behavior
+have not been verified.
 
-`TMS_PROVIDER` selects the TMS adapter. The Render Blueprint selects the
-Dellivery adapter with mock mode disabled; `DELLIVERY_TMS_BASE_URL` remains an
+`TMS_PROVIDER` selects the TMS adapter. The live Render Blueprint selects the
+Dellivery adapter with mock mode disabled; the separate competition-demo
+Blueprint explicitly selects Mock TMS. `DELLIVERY_TMS_BASE_URL` remains an
 owner-supplied value and no hostname is embedded. Local development and tests
-can use the mock. The adapter is contract-tested with mocked HTTP only; there
-has been no live provider verification. See
+can also use the mock. The Dellivery adapter is contract-tested with mocked
+HTTP only; there has been no live provider verification. See
 [OFFICIAL_TMS_INTEGRATION_STATUS.md](OFFICIAL_TMS_INTEGRATION_STATUS.md).
 
 The backend uses Gemini as primary and Groq as secondary, followed by the
