@@ -50,6 +50,15 @@ provider API call was made.
 - No live TMS/AI/Brevo request, hosted probe, database mutation, or production
   migration was made.
 
+## Commit and remote CI
+
+- Implementation commit: `6484c30b1078af9c0098e0993c6015f79851592b`
+  (`Add Cloudflare Pages proxy and Brevo OTP provider`), pushed to `main`.
+- GitHub Actions CI run [#10](https://github.com/rohitsai4429/dellivery-ndr-rescue/actions/runs/51976374923)
+  completed **success** for that exact commit SHA.
+- This report update records the verified run; it does not change application
+  code. The resulting documentation-only commit will receive its own CI run.
+
 ## Deployment blockers and remaining verification
 
 - Brevo Free transactional access, sender verification, protected API key, and
@@ -63,8 +72,6 @@ provider API call was made.
   blocked on verified backup/restore and owner approval.
 - Hosted health/readiness, frontend-to-backend cookies/CORS, demo disclosure,
   and tenant-isolation checks remain unverified. Deployment is not complete.
-- This report is before commit/push; remote CI has not yet been run against a
-  new commit. No remote result is claimed.
 
 See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for dashboard steps and exact
 environment-variable names. That guide uses placeholders only where the
