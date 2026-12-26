@@ -424,6 +424,7 @@ async def test_sandbox_ndr_creation_uses_bearer_and_idempotency(monkeypatch):
 async def test_official_mode_never_falls_back_to_mock(monkeypatch):
     from app.core.config import settings
 
+    monkeypatch.setattr(settings, "tms_provider", "")
     monkeypatch.setattr(settings, "tms_use_mock", False)
     monkeypatch.setattr(settings, "tms_base_url", "https://official.example.test")
     official = respx.get(
