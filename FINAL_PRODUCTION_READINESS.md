@@ -24,22 +24,20 @@
   retention, recovery permissions, recovery duration, and approved RPO/RTO are
   unknown.
 - **Free demo hosting:** **CONFIGURATION PREPARED, NOT DEPLOYED.**
-  `render.competition-demo.yaml` defines one Render Free web service; its mock
-  adapter runs in-process and uses synthetic-only records. It declares no
-  Render database, private service, disk, or paid plan. No Neon or Vercel
-  project has been created or verified. Free quotas,
-  sleeping/cold starts, Neon's short restore window, and lack of an uptime SLA
-  prevent a production availability promise.
-- **Vercel Hobby eligibility:** **OWNER CONFIRMATION REQUIRED.** Hobby terms
-  restrict use to personal or non-commercial projects. If this competition
-  demo is commercial/business use, do not deploy it on Hobby. Use synthetic
-  data only; the Hobby terms allow submitted content to be used for AI/model
-  training.
-- **Customer OTP:** **BLOCKED ON RENDER FREE.** The current email OTP sender
-  uses SMTP, but Render Free blocks outbound SMTP ports 25, 465, and 587.
-  `OTP_MAILER_URL` is not implemented. Auth remains enabled and fails closed;
-  customer OTP will not work until an owner approves a genuinely free HTTPS
-  email integration.
+  The deployment path is Cloudflare Pages Free, one Render Free web service,
+  Neon Free, and optional Brevo Free HTTPS email. The Pages Functions proxy is
+  prepared for same-origin API/health/readiness routes. The Render Blueprint
+  defines one Free web service with in-process synthetic-only Mock TMS; it
+  declares no Render database, private service, disk, or paid plan. No
+  Cloudflare, Render, Neon, or Brevo hosted configuration has been verified.
+  Free quotas, sleep/cold starts, limited history, and lack of uptime/recovery
+  guarantees prevent a production availability promise.
+- **Customer OTP:** **CONFIGURATION IMPLEMENTED; ACCOUNT SETUP BLOCKED.**
+  OTP can explicitly use Brevo's HTTPS transactional email API. Its API key
+  and verified sender are not available in this repository, and actual Free
+  plan access, quota, and email delivery are unverified. Missing credentials
+  or provider failures leave OTP unavailable; there is no SMTP fallback or
+  auth bypass. Render Free SMTP limits are avoided by the API provider.
 
 ## Tests and checks
 
@@ -65,27 +63,29 @@ not included in the current test counts.
 - **AI:** `GOOGLE_API_KEY`, `GROQ_API_KEY`, approved model access and account
   spend/quota controls.
 - **Customer auth/email:** `GOOGLE_CLIENT_ID`, `OTP_HMAC_SECRET`,
-  sender authorization, and an approved free HTTPS email provider/integration
-  (not implemented in the current repository).
+  `OTP_EMAIL_PROVIDER=brevo`, a verified sender, and Brevo Free
+  `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configuration.
 - **Core:** `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `SESSION_SECRET`,
   `OPERATIONS_TENANT_KEYS`, `TENANT_FINGERPRINT_KEY`,
   `EVALUATION_CREDENTIAL_ENCRYPTION_KEY` or
   `EVALUATION_CREDENTIAL_ENCRYPTION_KEYS`, `CORS_ORIGINS`.
-- **Hosting:** verified Vercel domain/project, Render service/hostname/plan,
-  Neon project/plan and authorized secret-store access.
+- **Hosting:** verified Cloudflare Pages project/domain, Render service/
+  hostname/Free plan, Neon project/Free plan, Brevo Free API access, and
+  authorized secret-store access.
 
 ## Later deployment sequence
 
 After owner approval and the recovery gate: configure the free plans and
 protected values in the provider dashboards; run an approved migration from a
 trusted operator environment only after backup/restore verification; deploy
-Render and Vercel; verify health/readiness, proxy connectivity, simulated
-disclosures, and tenant isolation. Do not enable live Dellivery or AI in this
-demo. Exact steps are in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+Render and Cloudflare Pages; verify health/readiness, Pages-to-backend
+connectivity, OTP delivery, simulated disclosures, and tenant isolation. Do
+not enable live Dellivery or AI in this demo. Exact steps are in
+[DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 ## Rollback
 
-Roll Render/Vercel applications back to their previous known-good deployment
+Roll Render/Cloudflare Pages applications back to their previous known-good deployment
 using provider controls; keep the database untouched for application-only
 rollback. For data recovery, restore to a new isolated database, validate
 tenant counts, encryption-key availability and acceptance tests, then request
@@ -101,18 +101,18 @@ downgrade or overwrite the live database as routine rollback.
 3. Neon Free recovery capabilities are limited (up to six hours of change
    history and no scheduled backups); owner must verify they satisfy the
    required backup/restore gate or stop deployment.
-4. Actual Vercel/Render project, domains, environment values, cookie/CORS
+4. Actual Cloudflare Pages/Render project, domains, environment values, cookie/CORS
    behavior, trusted proxy chain and host health.
 5. Owner-approved, serialized migration from a trusted operator environment;
    the application deliberately does not migrate on startup.
 6. Business decision on shared tenant operations keys versus separate
    administrator/manager RBAC, plus operator audit attribution.
-7. A free HTTPS email integration is needed for customer OTP; Render Free
-   blocks SMTP and the existing `OTP_MAILER_URL` setting is unused. Also
-   resolve central monitoring/alerts, incident response ownership, sensitive-data
+7. Brevo Free transactional API access, a verified sender, API key, and
+   delivered OTP must be configured and verified; until then customer OTP is
+   blocked. Also resolve central monitoring/alerts, incident response ownership, sensitive-data
    retention, OTP abuse controls, and hosted concurrent-session acceptance.
-8. Vercel Hobby eligibility and Render no-billing configuration must be
-   confirmed before any hosted deployment.
+8. Cloudflare, Render, Neon, and Brevo Free plan/configuration and no-billing
+   behavior must be confirmed before any hosted deployment.
 
 No deployment was performed. Wait for explicit deployment approval after these
 blockers are resolved.

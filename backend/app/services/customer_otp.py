@@ -8,6 +8,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from uuid import uuid4
 
+import httpx
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -26,6 +27,9 @@ class OtpDeliveryFailure(Exception):
     pass
 
 
+BREVO_SEND_EMAIL_URL = "https://api.brevo.com/v3/smtp/email"
+
+
 def _aware(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
@@ -39,8 +43,23 @@ def _digest(challenge_id: str, customer_id: str, code: str) -> str:
 
 
 async def issue_customer_otp(db, customer: Customer, purpose: str) -> str:
-    if not settings.smtp_username or not settings.smtp_password.get_secret_value() or not settings.smtp_from_email:
+    provider = settings.otp_email_provider
+    if provider == "smtp":
+        if (
+            not settings.smtp_username
+            or not settings.smtp_password.get_secret_value()
+            or not settings.smtp_from_email
+        ):
+            raise OtpUnavailable
+    elif provider == "brevo":
+        if (
+            not settings.brevo_api_key.get_secret_value().strip()
+            or not settings.brevo_sender_email.strip()
+        ):
+            raise OtpUnavailable
+    else:
         raise OtpUnavailable
+
     now = datetime.now(UTC)
     locked_customer = await db.scalar(select(Customer).where(Customer.id == customer.id).with_for_update())
     if locked_customer is None:
@@ -68,15 +87,50 @@ async def issue_customer_otp(db, customer: Customer, purpose: str) -> str:
     challenge.consumed_at = None
     await db.commit()
     try:
-        message = EmailMessage()
-        message["Subject"] = "Your Dellivery verification code"
-        message["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))
-        message["To"] = customer.email
-        message.set_content(f"Your Dellivery verification code is {code}. It expires in five minutes. If you did not request it, you can ignore this email.")
-        await asyncio.to_thread(_send_email, message)
+        if provider == "brevo":
+            await _send_brevo_email(customer.email, code)
+        else:
+            message = EmailMessage()
+            message["Subject"] = "Your Dellivery verification code"
+            message["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))
+            message["To"] = customer.email
+            message.set_content(f"Your Dellivery verification code is {code}. It expires in five minutes. If you did not request it, you can ignore this email.")
+            await asyncio.to_thread(_send_email, message)
+    except OtpDeliveryFailure:
+        raise
     except (OSError, smtplib.SMTPException):
         raise OtpDeliveryFailure from None
     return challenge.id
+
+
+async def _send_brevo_email(recipient: str, code: str) -> None:
+    sender: dict[str, str] = {"email": settings.brevo_sender_email.strip()}
+    if settings.brevo_sender_name.strip():
+        sender["name"] = settings.brevo_sender_name.strip()
+    payload = {
+        "sender": sender,
+        "to": [{"email": recipient}],
+        "subject": "Your Dellivery verification code",
+        "textContent": (
+            f"Your Dellivery verification code is {code}. It expires in five "
+            "minutes. If you did not request it, you can ignore this email."
+        ),
+    }
+    headers = {
+        "accept": "application/json",
+        "api-key": settings.brevo_api_key.get_secret_value().strip(),
+        "content-type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                BREVO_SEND_EMAIL_URL,
+                headers=headers,
+                json=payload,
+            )
+            response.raise_for_status()
+    except httpx.HTTPError:
+        raise OtpDeliveryFailure from None
 
 
 def _send_email(message: EmailMessage) -> None:

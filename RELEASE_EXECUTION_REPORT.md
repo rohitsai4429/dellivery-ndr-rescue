@@ -1,92 +1,71 @@
 # Release Execution Report
 
-**Status:** Free demo architecture and local validation are prepared. No hosted
-deployment, production database migration, production-resource change, or live
-Dellivery TMS request has been performed.
+**Status: local preparation validated; not deployed.** No Render, Cloudflare,
+Neon, or Brevo resource was created or changed. No production migration or
+provider API call was made.
 
 ## Architecture and security
 
-- The competition demo Blueprint selects exactly one Render Free Docker web
-  service. Mock TMS is embedded in FastAPI through an in-process ASGI
-  transport; synthetic-only initialization prevents local/private datasets
-  from being loaded. No Render database, private service, persistent disk, or
-  mock-service URL is configured.
-- The production mock gate requires the explicit demo, in-process, and
-  synthetic-only settings. Dellivery remains a separate provider; invalid
-  provider settings fail startup, and Dellivery failures do not fall back to
-  mock.
-- Existing authentication, tenant isolation, authorization, rate limiting,
-  request validation, encryption, and audit paths remain enabled. The demo
-  UI continues to show `DEMO MODE — SIMULATED TMS DATA` and simulated
-  shipment/action language; simulated operations are not carrier updates.
-- Vercel reads `API_BACKEND_ORIGIN` server-side, requires a bare HTTPS origin,
-  and proxies API, health, and readiness routes. No backend URL is hardcoded
-  and no secret is configured as a `VITE_*` value.
-- The exact free configuration and dashboard steps are in
-  [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md). `render.yaml` remains the
-  separate live Dellivery configuration.
+- Frontend target is Cloudflare Pages Free, built from `frontend` with
+  `npm ci && npm run build` and `dist`. Pages Functions route only `/api`,
+  `/api/*`, `/health`, and `/ready`; static assets are excluded from Functions
+  invocation. The proxy uses the runtime `API_BACKEND_ORIGIN`, validates a
+  bare HTTPS origin, preserves method/body/query/cookies/headers/status/CORS,
+  and surfaces upstream errors without host fallback.
+- Backend target remains exactly one Render Free web service. The competition
+  Blueprint keeps synthetic Mock TMS in-process; no Render database, private
+  service, disk, or paid plan is added. Dellivery live mode remains separate
+  and cannot silently fall back to Mock TMS.
+- Optional Brevo OTP delivery uses the fixed HTTPS transactional-email API.
+  Selection is explicit; missing configuration and provider failures fail
+  closed, with no SMTP fallback or authentication bypass. OTP/API secrets are
+  not logged. Brevo account access, verified sender, and actual delivery are
+  not configured or verified.
+- Existing authentication, tenant isolation, authorization, input validation,
+  rate limits, encryption, audit/event logging, and visible demo disclosures
+  remain enabled. No secret is introduced as a `VITE_*` value.
+- Neon runtime/migration variables remain `DATABASE_URL` (pooled) and
+  `DATABASE_URL_UNPOOLED` (direct). The official live Dellivery Blueprint is
+  unchanged.
 
 ## Local verification
 
-- Backend: **154 passed, 4 external tests deselected** with
-  `pytest -q -m "not external"`. The integration tests used a disposable local
-  PostgreSQL container and a local Mock TMS process; the four tests marked
-  external were not run to avoid third-party calls.
-- Backend Ruff passed for `app`, `migrations`, `mock_tms`, and `tests`.
-- A disposable local PostgreSQL database was migrated for tests only.
-  `alembic current` and `alembic heads` both report
-  `d8e4f1a6b2c9 (head)`. No production database was accessed or migrated.
-- Frontend unit tests: **10 passed**; Playwright E2E: **3 passed**; typecheck,
-  lint, and production build passed. E2E emitted expected Vite proxy
-  connection-refused logs for backend routes not stubbed by those tests.
-  Production build emitted existing Rollup annotation warnings in Zod.
-- Local backend Docker image build passed with the root Docker context and
-  included `mock_tms`. A production-configured container run validated the
-  in-process synthetic adapter without syncing development dependencies.
-- Render YAML assertions confirmed exactly one Free web service, no database,
-  private service, disk, or `TMS_MOCK_URL`, and explicit in-process
-  synthetic-only settings. Vercel JSON and API/health/readiness proxy routes
-  parsed and validated.
+- Backend Ruff: **passed** (`uv run --locked ruff check app ../mock_tms tests`).
+- Backend deterministic suite: **154 passed, 7 deselected** using
+  `pytest -q -m "not integration and not external"`. The 7 database/TMS
+  integration and external AI tests were not run: an ignored root `.env`
+  exists and its database target was not inspected or used; external tests may
+  contact providers or incur costs. Deterministic tests used a local dummy
+  database URL and did not connect to it.
+- Alembic metadata: **one head, `d8e4f1a6b2c9`**. This read-only command did
+  not run a migration.
+- Frontend Vitest: **18 passed**. Playwright E2E: **3 passed**; its Vite
+  console showed expected connection-refused logs for unmocked local API
+  routes because no backend was running. Typecheck and lint passed.
+- Frontend production build passed. It emitted two existing Zod/Rollup
+  annotation warnings; output includes `dist/_routes.json`.
+- Backend production Docker image build passed. Render YAML and Cloudflare
+  route JSON assertions passed: exactly one Render Free web service and only
+  the four intended Pages Functions paths.
+- No live TMS/AI/Brevo request, hosted probe, database mutation, or production
+  migration was made.
 
-## $0 limitations and owner decisions
+## Deployment blockers and remaining verification
 
-- Vercel Hobby terms restrict use to personal or non-commercial projects. The
-  owner must establish that this competition use is eligible before selecting
-  Hobby. If it is commercial/business use, the requested Vercel Hobby target
-  is not allowed, and a compliant free substitute has not been verified.
-- Vercel Hobby terms permit submitted content to be used for AI/model
-  training. Use synthetic demo data only; do not enter real customer PII or
-  confidential operational data.
-- Render Free blocks outbound SMTP on ports 25, 465, and 587. This backend's
-  OTP flow has no implemented HTTPS mail-provider client; customer email OTP
-  will fail closed until an approved, genuinely free HTTPS mail integration
-  exists. Do not weaken authentication to bypass this.
-- Render Free can sleep, has limited compute/hours, and uses an ephemeral
-  filesystem. Neon Free has bounded compute, storage, and egress, limited
-  change history, no scheduled backups, and no uptime SLA. These tiers do not
-  provide a production uptime or recovery guarantee.
-- Neon schema migration remains blocked on the owner's verified backup/
-  restore procedure and explicit approval. The migration head is
-  `d8e4f1a6b2c9`; only an isolated local test database was migrated here.
+- Brevo Free transactional access, sender verification, protected API key, and
+  actual OTP delivery must be configured by the account owner. Until then,
+  customer OTP remains unavailable; do not weaken authentication.
+- Actual Cloudflare Pages and Render origins are unknown. Configure Pages
+  `API_BACKEND_ORIGIN` from the real Render dashboard URL and set Render
+  `CORS_ORIGINS` to the actual Pages origin. No URL is fabricated here.
+- Neon Free project/connection values, account quotas, and an isolated
+  backup/restore procedure must be confirmed. Production migration remains
+  blocked on verified backup/restore and owner approval.
+- Hosted health/readiness, frontend-to-backend cookies/CORS, demo disclosure,
+  and tenant-isolation checks remain unverified. Deployment is not complete.
+- This report is before commit/push; remote CI has not yet been run against a
+  new commit. No remote result is claimed.
 
-## Deployment and remote verification
-
-No Render or Vercel service was created or changed. No hosted URLs are
-available or verified. The backend `/ready` contract returns `status`,
-`database`, `tms_mode`, and `tms_provider`; the Vercel proxy must return those
-same backend responses. Hosting, health checks, and browser-to-backend
-connectivity remain unverified.
-
-Base commit: `70d130f266590279d34e917276ec2b8b25c40334`. The validation above
-was run against the pending changes based on this commit. No remote CI result
-is claimed here; verify GitHub Actions against the exact pushed commit before
-any hosted deployment.
-
-## Production migration gate — not executed
-
-Do not run a production migration until the owner has verified a current
-backup by restoring it to an isolated target and has documented approval. Use
-Neon's direct/unpooled URL only for that separately approved operation; use
-the pooled URL for runtime. Do not run `alembic upgrade`, `stamp`, or a restore
-as part of demo preparation. After an approved migration, verify both
-`alembic current` and `alembic heads` report `d8e4f1a6b2c9`.
+See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for dashboard steps and exact
+environment-variable names. That guide uses placeholders only where the
+provider-generated URL or owner secret is required.

@@ -17,7 +17,8 @@ environment. Do not use real customer shipment data for synthetic scenarios.
    reachable. Confirm startup logs contain no secret values.
 2. From the frontend origin, sign in as an authorized operator. Confirm the
    session cookie is HttpOnly, Secure, SameSite=Lax, and requests include it.
-3. Register a new customer, receive the real OTP, verify it, then keep the
+3. If Brevo Free API access and a verified sender are configured, register a
+   synthetic customer, receive the OTP, verify it, then keep the
    administrator customer/chat view open. Confirm the customer appears without
    a manual refresh within the polling interval.
 4. Exchange messages in both directions. Confirm both sides update quickly,
@@ -28,8 +29,9 @@ environment. Do not use real customer shipment data for synthetic scenarios.
    endpoints cannot read the first tenant's customer, messages, or shipments.
 7. Restart the application. Confirm the customer, assignments, and messages
    persist and remain isolated.
-8. Verify the frontend API requests are routed to the intended backend, cookies
-   survive the rewrite, CORS permits only the configured origin, and invalid
+8. Verify the frontend API requests are routed through Cloudflare Pages
+   Functions to the intended backend, cookies survive the proxy, CORS permits
+   only the configured origin, and invalid
    credentials are rejected.
 9. Verify expected rate limits, error responses, and provider/database outage
    behavior. Confirm no OTP, password, API key, cookie, or shipment PII is

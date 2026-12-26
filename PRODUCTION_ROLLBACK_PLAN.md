@@ -9,8 +9,8 @@ database reset or overwrite a working database as a rollback.
    health, migration head, and database recovery point.
 2. Stop further rollout or traffic promotion.
 3. Roll Render backend to the last known-good deploy using the Render deploy
-   history/rollback controls. Roll Vercel to the last known-good deployment
-   using the Vercel deployment rollback controls.
+   history/rollback controls. Roll Cloudflare Pages to the last known-good
+   deployment using its deployment rollback controls.
 4. Confirm `/health`, `/ready`, login, customer portal, and tenant-scoped
    operations behavior on the restored app version.
 5. Keep the database untouched unless data recovery is separately approved.
@@ -32,7 +32,7 @@ database reset or overwrite a working database as a rollback.
 
 ## Readiness gaps
 
-The actual Render/Vercel rollback controls and owner permissions have not been
-verified. No hosted backup/PITR recovery was run. Recovery time and data-loss
-window have not been measured; proposed RPO/RTO are recorded in
+The actual Cloudflare Pages/Render rollback controls and owner permissions
+have not been verified. No hosted backup/PITR recovery was run. Recovery time
+and data-loss window have not been measured; proposed RPO/RTO are recorded in
 [PRODUCTION_DATABASE_RECOVERY.md](PRODUCTION_DATABASE_RECOVERY.md).

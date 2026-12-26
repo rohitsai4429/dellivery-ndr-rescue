@@ -20,11 +20,14 @@ This file intentionally contains names and policy, never secret values.
 
 - `GOOGLE_CLIENT_ID`
 - `OTP_HMAC_SECRET`
+- `OTP_EMAIL_PROVIDER` (`smtp` or `brevo`; demo uses `brevo`)
+- `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` (when provider
+  is `brevo`)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`
 - `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_USE_TLS`
-- `OTP_MAILER_URL` is currently not wired to an HTTP mailer implementation.
-  Render Free blocks outbound SMTP on ports 25, 465, and 587, so customer
-  email-OTP flows need a separately approved free HTTPS mail integration.
+- SMTP is a separate explicit provider for environments that support it.
+  Selecting Brevo never falls back to SMTP; missing Brevo credentials or a
+  delivery error leaves OTP unavailable.
 
 ### AI providers
 
@@ -53,14 +56,18 @@ This file intentionally contains names and policy, never secret values.
 
 ## Frontend build variables
 
-No secret may use a `VITE_*` variable. API calls are relative and are routed
-through the Vercel proxy function. Set `API_BACKEND_ORIGIN` as a server-side
-Vercel environment variable to the verified HTTPS backend origin; there is no
-required API-key frontend value.
+No secret may use a `VITE_*` variable. The public frontend build values are
+`VITE_GOOGLE_CLIENT_ID` and `VITE_COMPETITION_DEMO_MODE=true`. API calls are
+relative and are routed through Cloudflare Pages Functions. Set
+`API_BACKEND_ORIGIN` as a Cloudflare Pages server-side runtime binding to the
+verified bare HTTPS backend origin; it is not a Vite build variable and no
+frontend API key is required.
 
 ## Checklist before enabling traffic
 
-- [ ] Final Vercel origin(s) in `CORS_ORIGINS`; no wildcard with credentials.
+- [ ] Exact Cloudflare Pages production origin in `CORS_ORIGINS`; no wildcard
+  with credentials. Disable previews or configure each preview origin
+  deliberately.
 - [ ] `SESSION_COOKIE_SECURE=true`; same-origin rewrite verified on actual
   HTTPS domain; cookie remains HttpOnly and SameSite=Lax.
 - [ ] Stable, high-entropy session, OTP HMAC, tenant fingerprint, and Fernet
@@ -78,7 +85,7 @@ required API-key frontend value.
   and sandbox behavior are verified before enabling live traffic.
 - [ ] AI live flag remains false until provider access, costs, quotas, and PII
   terms are approved.
-- [ ] Production values are absent from Git, Vercel client bundles, logs,
+- [ ] Production values are absent from Git, Cloudflare client bundles, logs,
   build arguments, and screenshots.
 - [ ] All environment names match `backend/app/core/config.py` and this list.
 
@@ -86,4 +93,6 @@ The live Render Blueprint uses `DATABASE_URL_UNPOOLED` as a secret entry,
 sets cookies Secure, disables demo/evaluation/live AI, and selects the official
 Dellivery adapter with mock mode off. The separate free competition-demo
 Blueprint selects in-process, synthetic-only Mock TMS and no second TMS
-service. This does not prove actual hosted values are present or correct.
+service. It selects Brevo for OTP, but delivery remains unavailable until the
+Free-plan API key and verified sender are configured. This does not prove
+actual hosted values are present or correct.

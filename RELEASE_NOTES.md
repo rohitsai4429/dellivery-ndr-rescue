@@ -1,5 +1,16 @@
 # Release notes
 
+## Cloudflare Pages and Brevo preparation
+
+- Replaced the Vercel proxy deployment path with Cloudflare Pages Functions
+  for same-origin `/api`, `/health`, and `/ready` routes. The runtime backend
+  origin remains HTTPS-validated and is not exposed as a frontend build value.
+- Added an optional Brevo HTTPS transactional OTP provider. Provider
+  selection is explicit and fail-closed; SMTP and auth behavior are not
+  weakened.
+- Updated the free-only deployment guide for Cloudflare Pages, Render, Neon,
+  and Brevo. No hosting resources or production migrations were executed.
+
 ## Prepared release checkpoint
 
 - Added administrator/customer two-way account chat persistence and polling,
@@ -12,7 +23,8 @@
 - Split frontend routes into lazy chunks, reducing the largest emitted bundle
   below the previous monolithic bundle size.
 - Changed the frontend container install to reproducible `npm ci` and added a
-  Vercel rewrite/build configuration.
+  Vercel rewrite/build configuration at that earlier checkpoint; this path has
+  since been removed in favor of Cloudflare Pages Functions.
 - Updated the Render Blueprint to select the Dellivery provider with mock mode
   disabled and public demo mode off. The owner-supplied sandbox URL is still
   required.

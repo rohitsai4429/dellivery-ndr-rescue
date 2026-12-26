@@ -1,5 +1,10 @@
 # Release readiness audit
 
+> Historical evidence only. The current deployment target and status are
+> maintained in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and
+> [RELEASE_EXECUTION_REPORT.md](RELEASE_EXECUTION_REPORT.md); those documents
+> supersede the earlier Vercel/SMTP configuration described below.
+
 **Decision: NOT READY for production deployment.** Technical local checks pass;
 official TMS and hosted environment verification remain blockers. Nothing was
 deployed or changed in hosted infrastructure.

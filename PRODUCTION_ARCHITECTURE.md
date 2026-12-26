@@ -4,20 +4,22 @@
 
 ```text
 Browser
-  └─ Vercel React/Vite origin
-       ├─ static SPA routes → Vercel asset hosting
-       └─ /api/*, /health, /ready → Render FastAPI service
-                                      ├─ Neon PostgreSQL
-                                      ├─ optional live AI → deterministic fallback
-                                      └─ TMS adapter (Dellivery or in-process mock)
+  └─ Cloudflare Pages React/Vite origin
+       ├─ static SPA routes → Pages static hosting
+       └─ /api/*, /health, /ready → Pages Functions proxy → Render FastAPI
+                                                           ├─ Neon PostgreSQL
+                                                           ├─ optional live AI
+                                                           └─ Dellivery or in-process mock TMS
 ```
 
-The browser uses same-origin relative `/api` paths. `frontend/vercel.json`
-routes API and health requests through a Vercel Function, which forwards them
-to the HTTPS origin supplied through `API_BACKEND_ORIGIN`; no backend URL is
-hardcoded. The proxy keeps browser session cookies on the Vercel origin.
-Final Vercel domains, Render service ownership, and actual hosted behavior
-have not been verified.
+The browser uses same-origin relative `/api` paths. Cloudflare Functions in
+`frontend/functions/` proxy only `/api`, `/api/*`, `/health`, and `/ready`.
+The runtime `API_BACKEND_ORIGIN` binding must be a bare HTTPS origin; no
+backend URL is hardcoded. The proxy preserves browser session cookies and
+upstream response behavior. `frontend/public/_routes.json` keeps static asset
+requests out of the Functions quota. The Vercel proxy/configuration is not
+part of this deployment path. Cloudflare, Render, and Neon projects and actual
+hosted behavior have not been verified.
 
 `TMS_PROVIDER` selects the TMS adapter. The live Render Blueprint selects the
 Dellivery adapter with mock mode disabled; the separate free competition-demo

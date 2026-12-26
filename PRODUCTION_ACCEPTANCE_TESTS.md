@@ -12,14 +12,15 @@ include OTPs, credentials, raw customer PII, or provider secrets in reports.
   never a production URL.
 - **Official sandbox:** requires authoritative TMS docs, account permissions,
   billable-call check, and explicit authorization. Not run in this review.
-- **Hosted acceptance:** requires deployment approval and actual Vercel,
-  Render, and Neon project access. Not run in this review.
+- **Hosted acceptance:** requires deployment approval and actual Cloudflare
+  Pages, Render, Neon, and (for OTP) Brevo project access. Not run in this
+  review.
 
 ## Test matrix
 
 | Scenario | Test | Evidence status |
 |---|---|---|
-| New customer registration and OTP login | Register, deliver OTP, verify, refresh and restart; ensure one account and verified state persists. | Unit/local coverage exists; real SMTP path must be authorized and tested. |
+| New customer registration and OTP login | Register, deliver OTP through configured Brevo HTTPS API, verify, refresh and restart; ensure one account and verified state persists. | Mocked API tests only; actual Free-plan access, sender, and delivery require owner setup. |
 | Google OAuth | Invalid audience/issuer rejected; verified Google identity and account-link confirmation tested. | Source reviewed; client ID and hosted OAuth origins unverified. |
 | Admin customer management | Customer appears without shipments; assign customer and read correct shipment count. | Local route/UI tests from prior checkpoint; hosted acceptance pending. |
 | Shipment assignment | Assign five synthetic shipments to one customer and verify tenant/customer foreign keys and portal list. | Local mock flow covered; official TMS not covered. |

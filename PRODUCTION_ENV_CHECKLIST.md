@@ -37,6 +37,10 @@ Never commit live values or paste them into support logs.
 ## Feature-dependent names
 
 - `OTP_HMAC_SECRET`
+- `OTP_EMAIL_PROVIDER`
+- `BREVO_API_KEY`
+- `BREVO_SENDER_EMAIL`
+- `BREVO_SENDER_NAME`
 - `SMTP_HOST`
 - `SMTP_PORT`
 - `SMTP_USERNAME`
@@ -64,8 +68,10 @@ Never commit live values or paste them into support logs.
 - `VOICE_PROVIDER`
 - Frontend build variable: `VITE_GOOGLE_CLIENT_ID`
 - Competition-demo frontend build variable:
-  `VITE_COMPETITION_DEMO_MODE=true` (public, for every Vercel environment
+  `VITE_COMPETITION_DEMO_MODE=true` (public, for Cloudflare Pages production
   targeting Mock TMS)
+- Cloudflare Pages runtime binding: `API_BACKEND_ORIGIN` (bare HTTPS backend
+  origin; server-side only, never `VITE_API_BACKEND_ORIGIN`)
 
 ## Before enabling traffic
 
@@ -81,7 +87,7 @@ Never commit live values or paste them into support logs.
   configure `TMS_MOCK_URL` or a second Render service. The live Dellivery mode
   uses `TMS_PROVIDER=dellivery`,
   `TMS_USE_MOCK=false`, and `ALLOW_PRODUCTION_MOCK_TMS=false`.
-- The frontend banner is controlled independently by the Vercel build-time
+- The frontend banner is controlled independently by the Cloudflare Pages build-time
   `VITE_COMPETITION_DEMO_MODE` value; set it to `true` only for the demo and
   verify the backend's actual `tms_provider`/`tms_mode` via `/ready`.
 - Keep evaluation routes disabled unless the deployment is specifically
@@ -89,5 +95,6 @@ Never commit live values or paste them into support logs.
 - Confirm provider database TLS, connection limits, backup retention, and
   restore access. Keep runtime and migration URLs distinct when supported.
 - Ensure no secret is prefixed with `VITE_`; Vite variables are public in the
-  built frontend.
+  built frontend. The backend proxy origin is a Pages runtime binding, not a
+  frontend build variable.
 - Set the public webhook URL only after HTTPS DNS and routing are verified.

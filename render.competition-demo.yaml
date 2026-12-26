@@ -50,6 +50,16 @@ services:
         sync: false
       - key: OTP_HMAC_SECRET
         sync: false
+      - key: OTP_EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: Dellivery NDR Rescue AI
+      - key: GOOGLE_CLIENT_ID
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: SESSION_COOKIE_SECURE

@@ -115,6 +115,11 @@ passwords**, create an app password named `Dellivery`, and place the generated
 `SMTP_FROM_EMAIL` with that Gmail address. The Gmail account must allow app
 passwords; Google Workspace administrators can disable them. Keep these values
 in `.env`, which is ignored by Git. Do not commit or print the app password.
+Local SMTP delivery uses the default `OTP_EMAIL_PROVIDER=smtp`. The free
+competition deployment uses the optional `OTP_EMAIL_PROVIDER=brevo` HTTPS
+provider; see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for verified-sender
+and secret configuration. Missing/rejected Brevo setup leaves OTP unavailable
+and never bypasses authentication.
 
 ```dotenv
 SMTP_HOST=smtp.gmail.com
@@ -157,10 +162,10 @@ npm run build
 ## Current Feature Status & Known Limitations
 - **Latest local checks (2026-12-26):** Backend Ruff passed and the deterministic backend suite reported **141 passed, 7 deselected**. Frontend `npm ci`, typecheck, lint, 5 unit tests, and production build passed. Build emitted two existing Zod/Rollup annotation warnings. These checks used mocked/local tests and do not verify external services.
 - **Latest bounded live evaluation (historical):** 20/20 Gemini outcomes, 23/23 fields, and 5/5 safety checks; 3 transient calls were caught by fallback (estimated model token cost ₹0.0454).
-- **Not verified in this run:** Official TMS live connectivity (no owner-confirmed base URL or authorized credentials were supplied), public Render/Vercel deployment, PostgreSQL integration services, and live Gemini tests. Prior Neon and evaluation results are historical evidence only; no external service was contacted during these checks.
+- **Not verified in this run:** Official TMS live connectivity (no owner-confirmed base URL or authorized credentials were supplied), public Cloudflare/Render deployment, PostgreSQL integration services, and live Gemini tests. Prior Neon and evaluation results are historical evidence only; no external service was contacted during these checks.
 - **BLOCKED:** Official TMS live verification has not been performed. No sandbox hostname is embedded; configure the owner-confirmed `DELLIVERY_TMS_BASE_URL` and authorized credentials before a separately approved smoke test. The Dellivery adapter never falls back to the mock.
 - **Simulated:** Outbound WhatsApp delivery, pincode serviceability (in mock mode), and outbound voice calls are simulated and labeled clearly. The mock supports prepaid mode conversion; no payment-link capability is claimed.
-- **Deployment status:** The separate [free competition demo deployment guide](DEPLOYMENT_GUIDE.md) targets Vercel Hobby, one Render Free backend with in-process synthetic Mock TMS, and Neon Free. It has not been deployed or hosted-verified. Free-tier sleep/quota limits apply; Render SMTP blocks email OTP and the repository has no implemented HTTPS mailer, so customer OTP needs an approved free email integration.
+- **Deployment status:** The separate [free competition demo deployment guide](DEPLOYMENT_GUIDE.md) targets Cloudflare Pages Free, one Render Free backend with in-process synthetic Mock TMS, Neon Free, and optional Brevo Free HTTPS OTP. It has not been deployed or hosted-verified. Free-tier quota/sleep limits apply; OTP remains blocked until Brevo Free transactional access and a verified sender are configured.
 - **Screenshots:** UI screenshots captured in `docs/screenshots/` via Playwright (route-stubbed UI preview; see [TESTING.md](docs/TESTING.md)).
 
 ## Documentation Index

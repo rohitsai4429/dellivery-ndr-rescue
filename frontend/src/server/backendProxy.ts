@@ -1,4 +1,3 @@
-const proxyPrefix = '/api/proxy'
 const hopByHopHeaders = [
   'connection',
   'keep-alive',
@@ -11,6 +10,13 @@ const hopByHopHeaders = [
   'host',
   'content-length',
 ]
+
+export interface PagesRequestContext {
+  request: Request
+  env: {
+    API_BACKEND_ORIGIN?: string
+  }
+}
 
 function errorResponse(detail: string, status: number): Response {
   return Response.json({ detail }, { status })
@@ -38,17 +44,13 @@ export async function proxyToBackend(
   }
 
   const requestUrl = new URL(request.url)
-  const proxyPath = requestUrl.pathname.slice(proxyPrefix.length)
-  let backendPath: string
-  if (proxyPath === '/__health') {
-    backendPath = '/health'
-  } else if (proxyPath === '/__ready') {
-    backendPath = '/ready'
-  } else if (requestUrl.pathname === proxyPrefix) {
-    backendPath = '/api'
-  } else if (requestUrl.pathname.startsWith(`${proxyPrefix}/`)) {
-    backendPath = `/api${proxyPath}`
-  } else {
+  const backendPath = requestUrl.pathname
+  if (
+    backendPath !== '/api' &&
+    !backendPath.startsWith('/api/') &&
+    backendPath !== '/health' &&
+    backendPath !== '/ready'
+  ) {
     return errorResponse('Unsupported proxy route', 404)
   }
 
@@ -63,16 +65,18 @@ export async function proxyToBackend(
   }
 
   try {
-    return await fetch(new Request(`${origin.origin}${backendPath}${requestUrl.search}`, {
-      method: request.method,
-      headers,
-      body,
-      redirect: 'manual',
-    }))
+    return await fetch(
+      new Request(`${origin.origin}${backendPath}${requestUrl.search}`, {
+        method: request.method,
+        headers,
+        body,
+        redirect: 'manual',
+      })
+    )
   } catch (error) {
     console.error('Configured backend proxy request failed', {
       path: backendPath,
-      error,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
     })
     return errorResponse('Configured backend is unavailable', 502)
   }

@@ -9,9 +9,9 @@ review; it is not a penetration test or hosted security certification.
 |---|---|---|
 | Customer passwords | Salted PBKDF2-HMAC-SHA256, 310,000 iterations; legacy SHA-256 hashes are upgraded after successful authentication. | Local implementation and unit tests exist. Review historical-hash exposure and password policy with the owner. |
 | Google OAuth | Google ID token verification checks audience, issuer, subject, verified email, and then requires the app's email OTP flow. | Client ID and production OAuth redirect/origin configuration are not verified. |
-| Email OTP | Six digits, HMAC digest, five-minute expiry, five verification attempts, resend interval and per-customer hourly send cap. | SMTP deliverability, sender authorization and provider limits are not verified. No IP-wide registration/OTP-send abuse control is evident. |
+| Email OTP | Six digits, HMAC digest, five-minute expiry, five verification attempts, resend interval and per-customer hourly send cap; explicit SMTP or Brevo HTTPS provider. | Brevo Free access, verified sender and delivery are not verified. Provider failures do not fall back or bypass OTP. No IP-wide registration/OTP-send abuse control is evident. |
 | Sessions | HMAC-signed, 12-hour default expiry, separate operator/customer role claims. Cookies are HttpOnly and SameSite=Lax; Render config sets Secure. | Signing-key rotation/revocation behavior and actual hosted cookie delivery are unverified. Cookie tokens have no server-side revocation store. |
-| CSRF/CORS | Exact configured CORS origins; credentialed CORS; browser uses same-origin Vercel API rewrites. | No synchronizer/double-submit CSRF token. SameSite=Lax and same-origin proxy reduce cross-site cookie risk; final domains and proxy behavior must be verified. |
+| CSRF/CORS | Exact configured CORS origins; credentialed CORS; browser uses same-origin Cloudflare Pages Functions. | No synchronizer/double-submit CSRF token. SameSite=Lax and same-origin proxy reduce cross-site cookie risk; final domains and proxy behavior must be verified. |
 | Tenant/ownership | Operations queries filter by tenant. Customer routes filter by customer and tenant. Cross-tenant/resource lookups generally fail closed. | No independent tenant adversarial test against hosted Neon/TMS exists. |
 | Admin/manager RBAC | Operations authentication maps an operations key/session to a tenant. | No separate operator identity or manager/admin permission model was found. One tenant credential grants the operations surface. Confirm this matches the access-control requirement before production. |
 | Shared login limiting | PostgreSQL sliding-window state and transaction advisory locking; 10 failed attempts per 60 seconds; hashed keys; 429 plus Retry-After. | Two-process test exists. Production source-IP forwarding is unverified; Uvicorn/Docker command does not explicitly configure a trusted Render proxy chain. Do not blindly trust client-supplied `X-Forwarded-For`. |
@@ -28,7 +28,7 @@ review; it is not a penetration test or hosted security certification.
    behavior remain unverified. Do not route production customer actions until
    these gates pass.
 2. **High — deployment and recovery controls are not verified against hosted
-   services.** Neon PITR/retention, Render environment, Vercel domains, and
+   services.** Neon PITR/retention, Render environment, Cloudflare Pages domains, and
    production cookie/CORS checks need owner-approved access.
 3. **Medium — tenant-level shared operations credential has no per-person
    RBAC/audit attribution.** Confirm the business requirement or add an

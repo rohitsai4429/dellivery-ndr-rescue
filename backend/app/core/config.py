@@ -1,6 +1,7 @@
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,8 +22,10 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     google_client_id: str = ""
     otp_hmac_secret: SecretStr = SecretStr("")
-    otp_mailer_url: str = ""
-    otp_mailer_secret: SecretStr = SecretStr("")
+    otp_email_provider: Literal["smtp", "brevo"] = "smtp"
+    brevo_api_key: SecretStr = SecretStr("")
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Dellivery NDR Rescue AI"
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     smtp_username: str = ""
