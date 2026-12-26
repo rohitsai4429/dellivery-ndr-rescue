@@ -8,9 +8,11 @@ from app.agents.safety import safety_engine
 
 
 def _pending_reschedule_state(message: str = "") -> dict:
-    next_delivery_date = (
-        datetime.now(ZoneInfo("Asia/Kolkata")).date() + timedelta(days=1)
-    ).isoformat()
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    next_delivery = today + timedelta(days=1)
+    if next_delivery.weekday() == 6:
+        next_delivery += timedelta(days=1)
+    next_delivery_date = next_delivery.isoformat()
     return {
         "customer_message": message,
         "language": "en",

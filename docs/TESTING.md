@@ -1,5 +1,9 @@
 # Testing
 
+> Historical run record. Use the root `RELEASE_READINESS.md` for current
+> release audit results. Historical hosted database statements below do not
+> establish current provider state.
+
 Deterministic tests use mocks. Tests marked `integration` require the local
 PostgreSQL database or a running local mock TMS. Tests marked `external` call a
 third-party provider and may incur costs.

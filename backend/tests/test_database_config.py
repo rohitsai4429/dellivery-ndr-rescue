@@ -41,3 +41,13 @@ def test_non_neon_database_url_is_unchanged():
     assert url.drivername == "postgresql+asyncpg"
     assert url.host == "127.0.0.1"
     assert connect_args == {}
+
+
+def test_render_postgres_url_uses_asyncpg():
+    url, connect_args = database_url_options(
+        "postgresql://user:password@dpg-example.render.com:5432/dellivery"
+    )
+
+    assert url.drivername == "postgresql+asyncpg"
+    assert url.host == "dpg-example.render.com"
+    assert connect_args == {}

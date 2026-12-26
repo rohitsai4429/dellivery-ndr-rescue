@@ -5,6 +5,7 @@ import { LogOut, Package, MessageCircle, RefreshCw } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../components/AuthContext'
 import { StatusBadge } from '../components/StatusBadge'
+import { CustomerAccountChatPanel } from './CustomerAccountChatPanel'
 
 export function CustomerDashboardPage() {
   const { customerLogout, customerName } = useAuth()
@@ -67,6 +68,7 @@ export function CustomerDashboardPage() {
           ))}
           {!query.isLoading && query.data?.items.length === 0 && <div className="col-span-full rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No shipments are assigned to this account.</div>}
         </div>
+        <CustomerAccountChatPanel />
       </div>
     </main>
   )

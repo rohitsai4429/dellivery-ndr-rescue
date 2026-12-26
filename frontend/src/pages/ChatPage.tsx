@@ -14,6 +14,8 @@ import {
 import { api } from '../lib/api'
 import { cn, formatDateTime, formatLanguage, formatReason } from '../lib/utils'
 import { StatusBadge } from '../components/StatusBadge'
+import { useAuth } from '../components/AuthContext'
+import { AdminCustomerChatPage } from './AdminCustomerChatPage'
 
 interface ChatBubble {
   sender: 'agent' | 'customer' | 'human'
@@ -22,6 +24,13 @@ interface ChatBubble {
 }
 
 export function ChatPage() {
+  const { authenticated, loading, role } = useAuth()
+  if (loading) return <div className="p-6 text-sm text-slate-500">Loading customer chat...</div>
+  if (authenticated && role === 'admin') return <AdminCustomerChatPage />
+  return <DemoChatPage />
+}
+
+function DemoChatPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [selectedAwb, setSelectedAwb] = useState('')
   const [conversationId, setConversationId] = useState<string | null>(() =>

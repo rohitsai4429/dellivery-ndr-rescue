@@ -84,6 +84,23 @@ class CustomerOtpChallenge(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CustomerChatMessage(Base):
+    __tablename__ = "customer_chat_messages"
+    __table_args__ = (
+        Index("ix_customer_chat_messages_customer_created", "customer_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_id)
+    customer_id: Mapped[str] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE")
+    )
+    sender: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
 class Shipment(Base):
     __tablename__ = "shipments"
     __table_args__ = (UniqueConstraint("tenant_id", "awb"),)

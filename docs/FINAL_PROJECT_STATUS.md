@@ -2,6 +2,11 @@
 
 **Last verified:** 2026-12-24
 
+> Historical checkpoint. Its test and hosted database results are not current
+> release evidence. Use the root `RELEASE_READINESS.md` for the 2026-12-26
+> audit; provider-specific database and snapshot identifiers are not current
+> recovery evidence.
+
 ## Summary
 
 A separate customer and administrator portal correction was implemented:
@@ -36,10 +41,10 @@ quarantined and do not update shipments or message customers.
 | Live Gemini→Groq fallback | **PASS** | Simulated Gemini HTTP `503` automatically fell back to live Groq (`provider: groq`, `fallback_used: true`, `897.88 ms`, ₹0.023316) |
 | Double-failure deterministic fallback | **PASS** | Simulated Gemini `503` + Groq `429` triggered deterministic fallback (`confirmation_received: false`) and safe clarification for ambiguous input |
 | Frontend dependency audit (`npm audit`) | **PASS** | **0 vulnerabilities** (`info:0, low:0, moderate:0, high:0, critical:0, total:0`) |
-| Neon PostgreSQL / migrations | **PASS (previously verified)** | Neon Free PostgreSQL 16, Singapore; pooled/direct connections verified; Alembic at `4d7e9a1c6b30` (head) |
+| Hosted PostgreSQL / migrations | **Historical, not reverified** | The current release audit verifies only the local database and migration head; hosted database status is unknown. |
 | Encrypted persistence / tenant isolation | **PASS** | Fernet JSON and TMS credential round-trips verified; unit tests confirm tenant and customer isolation |
 | Synthetic demo persistence | **PASS (previously verified)** | Synthetic demo conversations persisted; restart/reload, operator listing, and readiness checks passed |
-| Database recovery point | **PASS (previously verified)** | Neon snapshot `snap-spring-sun-bigcxr16`, created after migrations and synthetic demo setup |
+| Database recovery point | **Historical, not reverified** | Verify provider backup retention and perform a restore rehearsal before production. |
 | Separate runtime and migration URLs | **PASS** | Pooled runtime URL and direct Alembic URL both supported; root `.env` preserved (`127.0.0.1:5433/dellivery`) |
 | Frontend unit tests | **PASS** | 5 passed (`src/App.test.tsx`) |
 | Frontend TypeScript check | **PASS** | `npm run typecheck` (`tsc --noEmit`) |

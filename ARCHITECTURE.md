@@ -27,12 +27,11 @@ flowchart LR
     Scheduler --> DB
 ```
 
-The deployed mock image is synthetic-only; local seed data is not included in
-the image or committed to Git. The Neon Free database used for cloud-persistence
-verification is project `cool-dew-35818092`, database `dellivery`, on the
-Singapore `main` branch. Runtime pooled and direct connections and migrations
-were verified; the local root `.env` remains unchanged. Public application
-services are not deployed.
+The mock image is synthetic-only; local seed data is not included in the image
+or committed to Git. Earlier cloud-persistence checks are historical and do not
+verify the database or hosted services used by a future release. See
+`RELEASE_READINESS.md` for the current local database and deployment audit.
+Public application services have not been deployed by this release audit.
 
 ## 2. Hybrid AI & LangGraph Conversation Flow
 

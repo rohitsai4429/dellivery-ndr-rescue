@@ -13,18 +13,20 @@ from app.core.config import settings
 
 def database_url_options(database_url: str) -> tuple[URL, dict[str, object]]:
     url = make_url(database_url)
-    if not url.host or not url.host.endswith(".neon.tech"):
-        return url, {}
+    if url.drivername in {"postgres", "postgresql"}:
+        url = url.set(drivername="postgresql+asyncpg")
 
-    query = {
-        key: value
-        for key, value in url.query.items()
-        if key not in {"channel_binding", "sslmode"}
-    }
-    return (
-        url.set(drivername="postgresql+asyncpg", query=query),
-        {"ssl": ssl.create_default_context()},
-    )
+    if url.host and url.host.endswith(".neon.tech"):
+        query = {
+            key: value
+            for key, value in url.query.items()
+            if key not in {"channel_binding", "sslmode"}
+        }
+        return (
+            url.set(drivername="postgresql+asyncpg", query=query),
+            {"ssl": ssl.create_default_context()},
+        )
+    return url, {}
 
 
 database_url, database_connect_args = database_url_options(settings.database_url)

@@ -50,6 +50,7 @@ from app.models.entities import (
     Brand,
     Conversation,
     Customer,
+    CustomerChatMessage,
     CustomerIdentity,
     CustomerOtpChallenge,
     Message,
@@ -198,6 +199,10 @@ class DemoStartRequest(BaseModel):
 
 
 class HumanReplyRequest(EvalMessageRequest):
+    pass
+
+
+class CustomerChatMessageRequest(EvalMessageRequest):
     pass
 
 
@@ -392,6 +397,131 @@ async def operations_customers(
     return {"items": items, "page": page, "limit": limit, "total": int(total or 0)}
 
 
+@app.get("/api/operations/customer-chat")
+async def operations_customer_chat_list(
+    search: str = Query(default="", max_length=150),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=25, ge=1, le=100),
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    query = select(Customer).where(Customer.tenant_id == tenant_id)
+    normalized_search = search.strip()
+    if normalized_search:
+        query = query.where(
+            Customer.name.ilike(f"%{normalized_search}%")
+            | Customer.email.ilike(f"%{normalized_search}%")
+        )
+    total = await db.scalar(select(func.count()).select_from(query.subquery()))
+    customers = (
+        await db.execute(
+            query.order_by(desc(Customer.created_at), asc(Customer.id))
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+    ).scalars().all()
+    items = []
+    for customer in customers:
+        last_message = await db.scalar(
+            select(CustomerChatMessage)
+            .where(CustomerChatMessage.customer_id == customer.id)
+            .order_by(desc(CustomerChatMessage.created_at), desc(CustomerChatMessage.id))
+            .limit(1)
+        )
+        message_count = await db.scalar(
+            select(func.count(CustomerChatMessage.id)).where(
+                CustomerChatMessage.customer_id == customer.id
+            )
+        )
+        items.append(
+            {
+                "id": customer.id,
+                "name": customer.name,
+                "email": customer.email,
+                "email_verified": customer.email_verified_at is not None,
+                "message_count": int(message_count or 0),
+                "last_message": last_message.content[:160] if last_message else None,
+                "last_message_at": (
+                    last_message.created_at.isoformat() if last_message else None
+                ),
+            }
+        )
+    return {"items": items, "page": page, "limit": limit, "total": int(total or 0)}
+
+
+@app.get("/api/operations/customer-chat/{customer_id}/messages")
+async def operations_customer_chat_messages(
+    customer_id: str,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    customer = await db.scalar(
+        select(Customer).where(
+            Customer.id == customer_id,
+            Customer.tenant_id == tenant_id,
+        )
+    )
+    if customer is None:
+        raise HTTPException(404, "Customer not found")
+    messages = (
+        await db.execute(
+            select(CustomerChatMessage)
+            .where(CustomerChatMessage.customer_id == customer.id)
+            .order_by(CustomerChatMessage.created_at, CustomerChatMessage.id)
+        )
+    ).scalars().all()
+    return {
+        "customer": {
+            "id": customer.id,
+            "name": customer.name,
+            "email": customer.email,
+            "email_verified": customer.email_verified_at is not None,
+        },
+        "items": [
+            {
+                "id": message.id,
+                "sender": message.sender,
+                "text": message.content,
+                "created_at": message.created_at.isoformat(),
+            }
+            for message in messages
+        ],
+    }
+
+
+@app.post("/api/operations/customer-chat/{customer_id}/messages")
+async def operations_customer_chat_send(
+    customer_id: str,
+    request: CustomerChatMessageRequest,
+    db=Depends(get_db),
+    tenant_id: str = Depends(require_operations),
+):
+    customer = await db.scalar(
+        select(Customer).where(
+            Customer.id == customer_id,
+            Customer.tenant_id == tenant_id,
+        )
+    )
+    if customer is None:
+        raise HTTPException(404, "Customer not found")
+    if customer.email_verified_at is None:
+        raise HTTPException(409, "Customer must verify email before chat can start")
+    message = CustomerChatMessage(
+        customer_id=customer.id,
+        sender="admin",
+        content=request.text,
+    )
+    db.add(message)
+    await db.commit()
+    await db.refresh(message)
+    return {
+        "id": message.id,
+        "sender": message.sender,
+        "text": message.content,
+        "created_at": message.created_at.isoformat(),
+    }
+
+
 @app.post("/api/operations/customers/associate")
 async def operations_associate_customer(
     request: CustomerTenantAssociationRequest,
@@ -561,9 +691,9 @@ async def operations_create_customer_synthetic_shipments(
     )
     if customer is None:
         raise HTTPException(404, "Verified customer not found")
-    tms_key = settings.demo_tms_api_key or settings.tms_api_key
-    if not tms_key or tenant_fingerprint(tms_key) != tenant_id:
-        raise HTTPException(409, "A mock TMS credential for this tenant is required")
+    # Synthetic shipments belong to the authenticated operations tenant. Use
+    # that tenant's stored credential, never the separate public demo key.
+    tms_key = await _tenant_tms_credential(db, tenant_id)
 
     reason_languages = (
         ("CUSTOMER_NOT_REACHABLE", "en"),
@@ -1174,6 +1304,63 @@ async def customer_shipments(
             "conversation_status": conversation.status if conversation else "unstarted",
         })
     return {"items": items}
+
+
+@app.get("/api/customer/chat/messages")
+async def customer_chat_messages(
+    customer_id: str = Depends(require_customer),
+    db=Depends(get_db),
+):
+    customer = await db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(401, "Customer account not found")
+    if customer.email_verified_at is None:
+        raise HTTPException(403, "Email verification is required for customer chat")
+    messages = (
+        await db.execute(
+            select(CustomerChatMessage)
+            .where(CustomerChatMessage.customer_id == customer.id)
+            .order_by(CustomerChatMessage.created_at, CustomerChatMessage.id)
+        )
+    ).scalars().all()
+    return {
+        "items": [
+            {
+                "id": message.id,
+                "sender": message.sender,
+                "text": message.content,
+                "created_at": message.created_at.isoformat(),
+            }
+            for message in messages
+        ]
+    }
+
+
+@app.post("/api/customer/chat/messages")
+async def customer_chat_send(
+    request: CustomerChatMessageRequest,
+    customer_id: str = Depends(require_customer),
+    db=Depends(get_db),
+):
+    customer = await db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(401, "Customer account not found")
+    if customer.email_verified_at is None:
+        raise HTTPException(403, "Email verification is required for customer chat")
+    message = CustomerChatMessage(
+        customer_id=customer.id,
+        sender="customer",
+        content=request.text,
+    )
+    db.add(message)
+    await db.commit()
+    await db.refresh(message)
+    return {
+        "id": message.id,
+        "sender": message.sender,
+        "text": message.content,
+        "created_at": message.created_at.isoformat(),
+    }
 
 
 @app.get("/api/customer/conversations/{conversation_id}")

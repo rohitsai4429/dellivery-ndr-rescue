@@ -25,9 +25,14 @@ class TMSClient:
             raise ValueError("A non-empty TMS API key is required")
         self.api_key = resolved_api_key.strip()
 
-        self.base_url = (
+        configured_base_url = (
             settings.tms_mock_url if settings.tms_use_mock else settings.tms_base_url
         ).rstrip("/")
+        self.base_url = (
+            configured_base_url
+            if "://" in configured_base_url
+            else f"http://{configured_base_url}"
+        )
         limiter_key = (
             self.base_url,
             hashlib.sha256(self.api_key.encode()).hexdigest(),
