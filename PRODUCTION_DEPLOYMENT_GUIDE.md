@@ -9,31 +9,36 @@ current application is not production ready; this guide is a gated plan.
 - Confirm the actual Vercel project/domain and Render service/hostname in the
   relevant owner accounts. The Vercel Function requires the verified Render
   origin through Vercel's `API_BACKEND_ORIGIN`; no backend URL is hardcoded.
-- Choose exactly one deployment target: `render.competition-demo.yaml` creates
-  an isolated demo backend and private Mock TMS service; `render.yaml` remains
-  the live Dellivery stack. Do not repoint or overwrite an existing live
-  service with the demo configuration. Verify the paid Mock TMS service plan.
-- For the competition demo, configure `VITE_COMPETITION_DEMO_MODE=true` in
-  Vercel and set `API_BACKEND_ORIGIN` to the actual HTTPS origin from the demo
-  backend's Render dashboard. `frontend/vercel.json` routes requests through
-  `frontend/api/proxy/[...path].ts`, which reads this variable at runtime.
-- The production mock exception is narrowly gated by
-  `ALLOW_PRODUCTION_MOCK_TMS=true`, `TMS_PROVIDER=mock`,
-  `TMS_USE_MOCK=true`, and `ENABLE_DEMO_MODE=true`. It does not change
-  authentication, tenant isolation, authorization, validation, rate limiting,
-  secure cookies, or audit/event logging.
+- Follow the **free-only** Render/Vercel/Neon setup in
+  [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). The demo Blueprint creates one
+  Render Free web service; Mock TMS runs in that FastAPI process and uses
+  synthetic-only data. It does not create a private service, disk, or Render
+  database. `render.yaml` remains the separate live Dellivery configuration.
+- Configure Vercel `VITE_COMPETITION_DEMO_MODE=true` and set server-side
+  `API_BACKEND_ORIGIN` to the actual HTTPS origin shown in the Render
+  dashboard. The supported `frontend/vercel.json` config routes through
+  `frontend/api/proxy/[...path].ts`, which validates the origin at runtime.
+- The production mock exception additionally requires
+  `TMS_MOCK_IN_PROCESS=true` and `MOCK_TMS_SYNTHETIC_ONLY=true`, alongside
+  `ALLOW_PRODUCTION_MOCK_TMS=true`, `TMS_PROVIDER=mock`, `TMS_USE_MOCK=true`,
+  and `ENABLE_DEMO_MODE=true`. It does not change authentication, tenant
+  isolation, authorization, validation, rate limiting, secure cookies, or
+  audit/event logging.
 - Supply the TMS-owner-confirmed `DELLIVERY_TMS_BASE_URL` and
   `DELLIVERY_TMS_PROVISIONING_API_KEY`; complete authorized sandbox contract
   tests. The hostname and official response/webhook schemas are not yet
   verified, so no live TMS claim is made.
-- Verify Neon project, region, plan, pooled runtime URL, unpooled migration
-  URL, backup/PITR retention, and an isolated restore drill.
-- Render is currently Free. It has no automatic pre-deploy migration command
-  configured; the owner must run and verify one serialized migration against
-  the unpooled URL before deployment. Do not start multiple replicas until
-  that one-off procedure is available and tested.
-- Get approved bounded-test budgets/access for Gemini and Groq; keep live AI
-  disabled until then.
+- Use Neon Free only and keep compute, storage, and egress within allowances.
+  Configure its pooled runtime URL as `DATABASE_URL` and direct migration URL
+  as `DATABASE_URL_UNPOOLED`.
+- Render Free has no one-off job/SSH access and sleeps when idle. Customer
+  email OTP is blocked because Render Free blocks outbound SMTP and this repo
+  does not implement its configured HTTP mailer setting. Do not weaken auth;
+  resolve only with an owner-approved free HTTPS email integration.
+- Do not run a migration until the owner-approved backup/restore check and
+  explicit approval are satisfied. Migrations are never run at app startup.
+- Live AI stays disabled; no model credentials or billable provider calls are
+  part of the free demo.
 
 ## Proposed release sequence
 
@@ -42,29 +47,27 @@ current application is not production ready; this guide is a gated plan.
 2. Verify/rotate secrets and configure the names in
    [PRODUCTION_ENVIRONMENT_CHECKLIST.md](PRODUCTION_ENVIRONMENT_CHECKLIST.md)
    using provider secret stores only.
-3. Create and verify a Neon backup/PITR recovery point using the provider's
-   approved procedure.
-4. Apply backward-compatible migrations once using an owner-approved,
-   serialized one-off migration execution against `DATABASE_URL_UNPOOLED`.
-   Verify the Alembic revision before starting backend replicas.
-5. Deploy backend to Render; verify `/health`, `/ready`, database migration
-   head, expected TMS mode, and sanitized logs before traffic changes.
-6. Deploy frontend to Vercel; verify the configured rewrites and cookie flow
+3. Verify a Neon recovery point and isolated restore using the provider's
+   approved procedure. Neon Free's history is limited; if it is inadequate
+   for the required recovery guarantee, stop rather than upgrade.
+4. After explicit owner approval only, run the migration once from a trusted
+   operator environment against `DATABASE_URL_UNPOOLED`; verify Alembic head.
+   The production/demo application does not migrate at startup.
+5. Deploy the single Free backend service; verify `/health`, `/ready`, Neon
+   connectivity, expected Mock TMS mode, and sanitized logs.
+6. Deploy the Vercel Hobby frontend; verify proxy rewrites and cookie flow
    on the actual approved domain.
 7. Execute the full acceptance suite in
    [PRODUCTION_ACCEPTANCE_TESTS.md](PRODUCTION_ACCEPTANCE_TESTS.md), including
    official sandbox checks separately from local checks.
-8. Enable official TMS and live AI only after the relevant gates pass and the
-   owner approves their credentials/charges. `render.yaml` selects Dellivery
-   with mock TMS off and leaves live LLM off; missing base URL or credentials
-   must be resolved before startup/provisioning. The competition-demo
-   Blueprint is a separate, explicitly simulated configuration.
+8. Keep this release in explicit simulated mode. `render.yaml` selects
+   Dellivery with mock off and is not the competition demo.
 9. Monitor errors, health, provider fallback, queue/scheduler status, and
    database saturation through the approved monitoring system.
 
 ## Commands to run only after approval
 
-From the repository root, local artifact checks:
+From the repository root, local checks:
 
 ```powershell
 cd backend
@@ -90,8 +93,9 @@ service command is authorized by this preparation task.
 ## Migration safety
 
 `backend/Dockerfile` starts only Uvicorn; it does not migrate on startup.
-Local Compose runs migrations through one dedicated service. Render Free
-requires an owner-operated one-off migration step before the release. Use
+Local Compose runs migrations through one dedicated service. Render Free has
+no one-off job/SSH path; an owner may run an approved migration from a trusted
+operator machine, after backup/restore verification. Use
 expand/migrate/contract migrations and preserve compatibility with the
 previous app version. Do not reverse a destructive migration as a rollback
 shortcut.

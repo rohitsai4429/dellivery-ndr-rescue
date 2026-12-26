@@ -25,6 +25,8 @@ Never commit live values or paste them into support logs.
 - `TMS_BASE_URL`
 - `TMS_API_KEY`
 - `TMS_MOCK_URL`
+- `TMS_MOCK_IN_PROCESS`
+- `MOCK_TMS_SYNTHETIC_ONLY`
 - `TMS_RATE_LIMIT`
 - `TMS_MAX_RETRIES`
 - `TMS_TIMEOUT_SECONDS`
@@ -74,7 +76,10 @@ Never commit live values or paste them into support logs.
 - Production Mock TMS is permitted only for the competition demo when
   `APP_ENV=production`, `TMS_PROVIDER=mock`, `TMS_USE_MOCK=true`,
   `ALLOW_PRODUCTION_MOCK_TMS=true`, and `ENABLE_DEMO_MODE=true` are all set.
-  The live Dellivery mode uses `TMS_PROVIDER=dellivery`,
+  The isolated free competition demo additionally requires
+  `TMS_MOCK_IN_PROCESS=true` and `MOCK_TMS_SYNTHETIC_ONLY=true`; it does not
+  configure `TMS_MOCK_URL` or a second Render service. The live Dellivery mode
+  uses `TMS_PROVIDER=dellivery`,
   `TMS_USE_MOCK=false`, and `ALLOW_PRODUCTION_MOCK_TMS=false`.
 - The frontend banner is controlled independently by the Vercel build-time
   `VITE_COMPETITION_DEMO_MODE` value; set it to `true` only for the demo and

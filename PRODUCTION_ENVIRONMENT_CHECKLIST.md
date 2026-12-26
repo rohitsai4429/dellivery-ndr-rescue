@@ -22,6 +22,9 @@ This file intentionally contains names and policy, never secret values.
 - `OTP_HMAC_SECRET`
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`
 - `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`, `SMTP_USE_TLS`
+- `OTP_MAILER_URL` is currently not wired to an HTTP mailer implementation.
+  Render Free blocks outbound SMTP on ports 25, 465, and 587, so customer
+  email-OTP flows need a separately approved free HTTPS mail integration.
 
 ### AI providers
 
@@ -37,6 +40,7 @@ This file intentionally contains names and policy, never secret values.
 ### TMS / demo / operations
 
 - `TMS_PROVIDER=dellivery`, `TMS_USE_MOCK=false`
+- `TMS_MOCK_IN_PROCESS`, `MOCK_TMS_SYNTHETIC_ONLY` for the competition demo
 - `DELLIVERY_TMS_BASE_URL`, `DELLIVERY_TMS_PROVISIONING_API_KEY`
 - `TMS_BASE_URL` and `TMS_API_KEY` only for the legacy adapter or a separately
   authorized local sandbox smoke test; do not configure a shared tenant key
@@ -63,6 +67,8 @@ required API-key frontend value.
   keys exist in the secret store; recovery escrow/rotation owners assigned.
 - [ ] Neon runtime URL is pooled and migration URL is direct/unpooled, using
   the intended project and least-privilege roles.
+- [ ] Keep Neon Free usage below its per-project compute, database storage,
+  and egress quotas; no quota overage or paid upgrade is allowed for this demo.
 - [ ] Render URLs, TMS URL, and webhook callback are verified with owners.
 - [ ] `DELLIVERY_TMS_BASE_URL` is the TMS-owner-confirmed HTTPS host; never use
   a guessed or placeholder hostname.
@@ -76,9 +82,8 @@ required API-key frontend value.
   build arguments, and screenshots.
 - [ ] All environment names match `backend/app/core/config.py` and this list.
 
-The Render Blueprint uses `DATABASE_URL_UNPOOLED` as a secret entry, sets
-cookies Secure, disables demo/evaluation/live AI, and selects the official
-Dellivery adapter with mock mode off. The base URL and provisioning key must
-be supplied by the owner; missing or invalid production TMS configuration
-prevents startup. This does not prove actual hosted values are present or
-correct.
+The live Render Blueprint uses `DATABASE_URL_UNPOOLED` as a secret entry,
+sets cookies Secure, disables demo/evaluation/live AI, and selects the official
+Dellivery adapter with mock mode off. The separate free competition-demo
+Blueprint selects in-process, synthetic-only Mock TMS and no second TMS
+service. This does not prove actual hosted values are present or correct.

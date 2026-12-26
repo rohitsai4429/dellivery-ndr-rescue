@@ -30,7 +30,7 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
-pythonpath = ["."]
+pythonpath = [".", ".."]
 markers = [
     "integration: requires a local database or running local service",
     "external: calls a third-party service and may incur costs",

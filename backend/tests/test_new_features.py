@@ -138,6 +138,24 @@ def test_mock_tms_store_isolates_tenants():
     assert local_store.get_shipment(awb, tenant_key="tenant-B")["status"] == "NDR_PENDING"
 
 
+def test_synthetic_only_mock_store_ignores_dataset_files(tmp_path, monkeypatch):
+    from mock_tms import store as mock_store
+
+    dataset_path = tmp_path / "ndr_events.jsonl"
+    dataset_path.write_text('{"awb":"DLV-PRIVATE-001"}\n', encoding="utf-8")
+    monkeypatch.setattr(mock_store, "DATASET_PATH", dataset_path)
+    monkeypatch.setattr(
+        mock_store, "SYNTHETIC_DEMO_PATH", tmp_path / "synthetic_demo.jsonl"
+    )
+
+    local_store = TMSStore()
+    assert local_store.enable_synthetic_only() == 40
+    assert "DLV-PRIVATE-001" not in local_store._seed_shipments
+    assert all(
+        record["simulated"] for record in local_store._seed_shipments.values()
+    )
+
+
 def test_pincode_serviceability_rules():
     assert _is_serviceable_pincode("560001") is True
     assert _is_serviceable_pincode("110001") is True

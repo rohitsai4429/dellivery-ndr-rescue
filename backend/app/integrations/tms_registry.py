@@ -75,6 +75,7 @@ def validate_tms_startup_config() -> str:
         is_production
         and provider == "mock"
         and settings.tms_use_mock
+        and settings.tms_mock_in_process
         and settings.enable_demo_mode
         and settings.allow_production_mock_tms
     )
@@ -87,7 +88,8 @@ def validate_tms_startup_config() -> str:
         if (settings.tms_use_mock or provider == "mock") and not demo_mock_allowed:
             raise RuntimeError(
                 "Production startup refused: mock TMS requires "
-                "ALLOW_PRODUCTION_MOCK_TMS=true and ENABLE_DEMO_MODE=true"
+                "ALLOW_PRODUCTION_MOCK_TMS=true, ENABLE_DEMO_MODE=true, "
+                "TMS_MOCK_IN_PROCESS=true, and MOCK_TMS_SYNTHETIC_ONLY=true"
             )
         if not settings.tms_provider.strip():
             raise RuntimeError(
@@ -97,6 +99,12 @@ def validate_tms_startup_config() -> str:
             raise RuntimeError(
                 f"Production startup refused: TMS adapter is not installed: {provider}"
             )
+    if settings.tms_mock_in_process and provider != "mock":
+        raise RuntimeError("TMS_MOCK_IN_PROCESS=true requires TMS_PROVIDER=mock")
+    if settings.tms_mock_in_process and not settings.mock_tms_synthetic_only:
+        raise RuntimeError(
+            "TMS_MOCK_IN_PROCESS=true requires MOCK_TMS_SYNTHETIC_ONLY=true"
+        )
     if provider == "dellivery":
         base_url = settings.dellivery_tms_base_url.strip()
         parsed_url = urlparse(base_url)
@@ -106,7 +114,11 @@ def validate_tms_startup_config() -> str:
             )
         if is_production and parsed_url.scheme != "https":
             raise RuntimeError("Production Dellivery TMS base URL must use HTTPS")
-    if provider == "mock":
+    if provider == "mock" and settings.tms_mock_in_process:
+        from app.integrations.in_process_mock import get_in_process_mock_app
+
+        get_in_process_mock_app()
+    elif provider == "mock":
         mock_url = settings.tms_mock_url.strip()
         parsed_mock_url = urlparse(
             mock_url if "://" in mock_url else f"http://{mock_url}"

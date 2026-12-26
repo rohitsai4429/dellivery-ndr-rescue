@@ -21,8 +21,9 @@ No official TMS request or deployment was performed.
   retried if provider lookup fails.
 - No provider webhook signature format is assumed. The callback URL token is
   the authentication mechanism currently supported by this application.
-- Production startup rejects mock TMS and requires a configured HTTPS
-  Dellivery base URL.
+- Production startup rejects an implicit mock/live mode. The free competition
+  demo requires the explicit in-process, synthetic-only Mock TMS gate; live
+  Dellivery mode still requires a configured HTTPS base URL.
 
 ## Mocked verification boundary
 

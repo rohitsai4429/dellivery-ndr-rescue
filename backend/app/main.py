@@ -3366,15 +3366,22 @@ async def system_health(
     tms_provider = configured_tms_provider()
     mock_status = "not_used"
     if tms_provider == "mock":
-        mock_status = "unknown"
-        try:
-            async with httpx.AsyncClient(timeout=3) as client:
-                r = await client.get(f"{settings.tms_mock_url.rstrip('/')}/health")
-                mock_status = (
-                    "healthy" if r.status_code == 200 else f"http_{r.status_code}"
-                )
-        except httpx.HTTPError:
-            mock_status = "unreachable"
+        if settings.tms_mock_in_process:
+            mock_status = "healthy"
+        else:
+            mock_status = "unknown"
+            try:
+                async with httpx.AsyncClient(timeout=3) as client:
+                    r = await client.get(
+                        f"{settings.tms_mock_url.rstrip('/')}/health"
+                    )
+                    mock_status = (
+                        "healthy"
+                        if r.status_code == 200
+                        else f"http_{r.status_code}"
+                    )
+            except httpx.HTTPError:
+                mock_status = "unreachable"
 
     key_count = len(settings.evaluation_credential_encryption_keys) or (
         1 if settings.evaluation_credential_encryption_key else 0

@@ -1,5 +1,5 @@
-# Use instead of render.yaml to create an isolated, explicitly labelled
-# competition demo. It does not modify the live Dellivery service.
+# Free competition demo: one Render Free web service; Mock TMS is embedded
+# in the FastAPI process. No Render database, private service, or disk.
 services:
   - type: web
     name: dellivery-ndr-rescue-competition-demo
@@ -18,14 +18,13 @@ services:
         sync: false
       - key: DATABASE_URL_UNPOOLED
         sync: false
-      - key: TMS_MOCK_URL
-        fromService:
-          name: dellivery-ndr-rescue-mock-competition-demo
-          type: pserv
-          property: hostport
       - key: TMS_PROVIDER
         value: mock
       - key: TMS_USE_MOCK
+        value: "true"
+      - key: TMS_MOCK_IN_PROCESS
+        value: "true"
+      - key: MOCK_TMS_SYNTHETIC_ONLY
         value: "true"
       - key: ALLOW_PRODUCTION_MOCK_TMS
         value: "true"
@@ -59,26 +58,3 @@ services:
         value: "12"
       - key: CORS_ORIGINS
         sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_FROM_EMAIL
-        sync: false
-      - key: SMTP_USE_TLS
-        value: "true"
-
-  - type: pserv
-    name: dellivery-ndr-rescue-mock-competition-demo
-    runtime: docker
-    region: singapore
-    plan: 0.5c-512mb
-    dockerfilePath: ./mock_tms/Dockerfile
-    dockerContext: .
-    envVars:
-      - key: PORT
-        value: "10000"

@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     dellivery_tms_provisioning_api_key: SecretStr = SecretStr("")
     tms_provider: str = ""
     tms_use_mock: bool = True
+    tms_mock_in_process: bool = False
+    mock_tms_synthetic_only: bool = False
     allow_production_mock_tms: bool = False
     tms_rate_limit: int = 30
     tms_max_retries: int = 3

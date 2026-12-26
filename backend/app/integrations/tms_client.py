@@ -64,7 +64,11 @@ class MockTMSAdapter:
             "mock" if settings.tms_use_mock else "legacy-http-contract"
         )
         configured_base_url = (
-            settings.tms_mock_url
+            (
+                "http://in-process.mock"
+                if settings.tms_mock_in_process
+                else settings.tms_mock_url
+            )
             if self.provider_name == "mock"
             else (
                 settings.dellivery_tms_base_url
@@ -90,10 +94,16 @@ class MockTMSAdapter:
         headers = (
             {"Authorization": f"Bearer {self.api_key}"} if _bearer_auth else {}
         )
+        transport = None
+        if self.provider_name == "mock" and settings.tms_mock_in_process:
+            from app.integrations.in_process_mock import get_in_process_mock_app
+
+            transport = httpx.ASGITransport(app=get_in_process_mock_app())
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
             timeout=settings.tms_timeout_seconds,
             headers=headers,
+            transport=transport,
         )
 
     async def create_sandbox_tenant(

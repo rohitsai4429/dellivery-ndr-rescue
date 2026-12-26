@@ -75,11 +75,17 @@ class TMSStore:
         self._seed_shipments: dict[str, dict] = {}
         self._tenants: dict[str, dict] = {}
         self._tenant_idempotency: dict[str, dict] = {}
+        self._synthetic_only = False
         self.lock = RLock()
+
+    def enable_synthetic_only(self) -> int:
+        with self.lock:
+            self._synthetic_only = True
+            return self.load_data()
 
     def load_data(self) -> int:
         shipments: dict[str, dict] = {}
-        if DATASET_PATH.exists():
+        if not self._synthetic_only and DATASET_PATH.exists():
             with DATASET_PATH.open(encoding="utf-8") as file:
                 for line in file:
                     if not line.strip():
@@ -89,7 +95,7 @@ class TMSStore:
                     record["opted_out"] = False
                     record["actions"] = []
                     shipments[record["awb"]] = record
-        elif SYNTHETIC_DEMO_PATH.exists():
+        elif not self._synthetic_only and SYNTHETIC_DEMO_PATH.exists():
             with SYNTHETIC_DEMO_PATH.open(encoding="utf-8") as file:
                 for line in file:
                     if not line.strip():

@@ -114,12 +114,14 @@ deployed or changed in hosted infrastructure.
 
 ## Production configuration and security review
 
-- Render Blueprint: backend selects the Dellivery provider with mock mode off,
-  `/ready` for backend database readiness, demo and eval endpoints disabled,
-  secure session cookies enabled. OTP and SMTP settings are declared as
-  required environment entries. The Blueprint remains on Render Free, which
-  is not a production availability guarantee; migrations require a serialized
-  owner-operated one-off step before backend startup.
+- Live Render Blueprint: backend selects Dellivery with mock mode off and
+  secure session cookies. The separate competition-demo Blueprint is free-only:
+  one Render Free backend with in-process synthetic Mock TMS; no extra private
+  service, database, or disk. It is not an always-on production availability
+  guarantee.
+- Render Free blocks outbound SMTP; customer OTP remains fail-closed until an
+  approved free HTTPS mail integration is implemented. No auth check is
+  disabled to bypass this.
 - Vercel routes `/api/*`, `/health`, and `/ready` through a serverless proxy
   before the SPA fallback. The proxy reads its HTTPS backend origin from
   `API_BACKEND_ORIGIN`; the browser uses relative API paths, so requests and
@@ -142,9 +144,9 @@ deployed or changed in hosted infrastructure.
    production database migration state, or live production cookie/CORS check
    exists. The DNS-resolving hostname is an expected name, not proof that the
    intended service is configured there.
-3. Render Free does not establish production uptime or always-on availability.
-   Select an appropriate plan and confirm capacity before any production
-   availability commitment.
+3. Render/Neon/Vercel Free limits do not establish production uptime or
+   always-on availability. Honor quotas and cold starts; do not upgrade for
+   this $0 demo.
 4. External Gemini tests were not run because they call a billable third-party
    service. They need an approved, bounded run before claiming live provider
    readiness.

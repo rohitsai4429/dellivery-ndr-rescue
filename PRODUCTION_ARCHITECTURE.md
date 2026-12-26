@@ -8,8 +8,8 @@ Browser
        ├─ static SPA routes → Vercel asset hosting
        └─ /api/*, /health, /ready → Render FastAPI service
                                       ├─ Neon PostgreSQL
-                                      ├─ Gemini → Groq → deterministic fallback
-                                      └─ TMS adapter (Dellivery or local mock)
+                                      ├─ optional live AI → deterministic fallback
+                                      └─ TMS adapter (Dellivery or in-process mock)
 ```
 
 The browser uses same-origin relative `/api` paths. `frontend/vercel.json`
@@ -20,17 +20,17 @@ Final Vercel domains, Render service ownership, and actual hosted behavior
 have not been verified.
 
 `TMS_PROVIDER` selects the TMS adapter. The live Render Blueprint selects the
-Dellivery adapter with mock mode disabled; the separate competition-demo
-Blueprint explicitly selects Mock TMS. `DELLIVERY_TMS_BASE_URL` remains an
-owner-supplied value and no hostname is embedded. Local development and tests
-can also use the mock. The Dellivery adapter is contract-tested with mocked
+Dellivery adapter with mock mode disabled; the separate free competition-demo
+Blueprint selects Mock TMS over an in-process ASGI transport and forces
+synthetic-only records. It creates no separate Mock TMS service and needs no
+`TMS_MOCK_URL`. Production mock startup requires this explicit configuration
+plus the demo gate. `DELLIVERY_TMS_BASE_URL` remains owner-supplied and no
+hostname is embedded. The Dellivery adapter is contract-tested with mocked
 HTTP only; there has been no live provider verification. See
 [OFFICIAL_TMS_INTEGRATION_STATUS.md](OFFICIAL_TMS_INTEGRATION_STATUS.md).
 
-The backend uses Gemini as primary and Groq as secondary, followed by the
-deterministic workflow. Render config leaves live LLM traffic disabled. Both
-provider requests have a configurable 512-token output cap; credentials,
-quotas, spending settings, and live provider behavior remain unverified.
+The competition demo disables live LLM traffic and uses the deterministic
+workflow; no paid AI provider is required for the simulated demo.
 
 ## Runtime and persistence
 
@@ -40,12 +40,15 @@ quotas, spending settings, and live provider behavior remain unverified.
   `DATABASE_URL_UNPOOLED` is intended for migrations; Neon TLS is enabled by
   `backend/app/core/database.py` when the host ends in `.neon.tech`.
 - The backend container starts Uvicorn without applying migrations. Local
-  Compose has a dedicated one-shot migration service. Render Free requires an
-  owner-operated serialized one-off migration before backend startup; that
-  procedure must be approved and verified before release.
+  Compose has a dedicated one-shot migration service. Render Free has no
+  one-off jobs or shell access; run a migration only from an owner-controlled
+  operator environment after backup/restore verification and approval.
 - `/health` checks process health. `/ready` checks database connectivity and
-  reports TMS mode. Render's Blueprint uses `/ready` for the backend and
-  `/health` for the mock.
+  reports TMS mode. The in-process mock is not exposed as a separate HTTP
+  service; `/ready` never calls an external mock host.
+- Neon Free provides bounded compute/storage/egress and short change history.
+  Render Free services sleep, use ephemeral local storage, and do not provide
+  uptime guarantees. Only Neon is used for persistent app data.
 - Conversation/action JSON and stored TMS credentials use application-level
   Fernet encryption. Database-provider encryption, backup encryption, and
   restore access are separate operational controls that still need account
@@ -60,7 +63,8 @@ quotas, spending settings, and live provider behavior remain unverified.
    before enabling live AI.
 3. Confirm Neon connection strings, backup/PITR plan, recovery objectives, and
    restore access without touching production data during validation.
-4. Resolve Render plan/migration execution and trusted-proxy behavior.
+4. Confirm free-tier quota/cold-start expectations, migration approval, and
+   trusted-proxy behavior.
 5. Supply final domains and secret values in provider dashboards, then run the
    acceptance plan in [PRODUCTION_ACCEPTANCE_TESTS.md](PRODUCTION_ACCEPTANCE_TESTS.md).
 
