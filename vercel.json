@@ -6,20 +6,12 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
-      "source": "/api",
-      "destination": "/api/proxy/__root"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "/api/proxy/:path*"
-    },
-    {
       "source": "/health",
-      "destination": "/api/proxy/__health"
+      "destination": "/api/__health"
     },
     {
       "source": "/ready",
-      "destination": "/api/proxy/__ready"
+      "destination": "/api/__ready"
     },
     {
       "source": "/(.*)",
