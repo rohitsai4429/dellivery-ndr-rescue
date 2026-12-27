@@ -38,6 +38,14 @@ services:
         value: "false"
       - key: ENABLE_DEMO_MODE
         value: "true"
+      - key: DEMO_SEED_ON_START
+        value: "true"
+      - key: DEMO_SEED_EXPECTED_HOST
+        value: ep-fragrant-lake-biowniys.c-5.ap-southeast-1.aws.neon.tech
+      - key: DEMO_SEED_EXPECTED_DATABASE
+        value: dellivery
+      - key: DEMO_SEED_EXPECTED_TENANT_PREFIX
+        value: 5d7301f8cdb1
       - key: ENABLE_LIVE_LLM_IN_CHAT
         value: "false"
       - key: EVALUATION_CREDENTIAL_ENCRYPTION_KEY

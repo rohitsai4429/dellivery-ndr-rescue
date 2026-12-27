@@ -6,6 +6,7 @@ def test_migration_database_url_defaults_to_runtime_url():
     settings = Settings(
         database_url="postgresql+asyncpg://runtime",
         tms_base_url="https://tms.example.test",
+        _env_file=None,
     )
 
     assert settings.migration_database_url == settings.database_url
@@ -16,6 +17,7 @@ def test_migration_database_url_prefers_unpooled_url():
         database_url="postgresql+asyncpg://pooled",
         database_url_unpooled="postgresql+asyncpg://direct",
         tms_base_url="https://tms.example.test",
+        _env_file=None,
     )
 
     assert settings.migration_database_url == settings.database_url_unpooled

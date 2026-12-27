@@ -200,6 +200,58 @@ The Cloudflare Pages implementation under `frontend/functions/` and
 `frontend/public/_routes.json` is retained as a separate alternative only.
 It is not the selected or primary deployment path for this release.
 
+## Synthetic demo data initialization
+
+The demo seeder creates 2,000 synthetic shipments and 400 synthetic customers
+for the configured demo tenant, along with brands, conversations, messages,
+simulated rescue actions/voice calls, and timeline events. Delivery-agent
+assignments are stored as synthetic timeline metadata; the application does
+not currently have separate delivery-agent, NDR-case, or rescue-event tables.
+It does not create reminders or contact an external provider. Existing rows
+are not updated or deleted, and the script is safe to rerun.
+
+The script defaults to a dry run. Remote writes require the direct Neon URL,
+`--apply`, and exact host, database, and tenant-prefix checks. The current
+competition-demo profile enables this guarded seed at container startup only
+for the isolated `recovery-test-20261227` endpoint. The regular `render.yaml`
+service explicitly keeps startup seeding disabled; do not point the demo
+profile at Neon `main`.
+
+The relevant endpoint and tenant prefix are public identifiers, not
+credentials. The database password previously appeared in conversation and
+an IDE selection; rotate the Neon role password and update the local root
+`.env` and Render database variables before running the remote seed. Do not
+paste or print either connection URL.
+
+From the repository root, first review the no-write plan:
+
+```powershell
+Set-Location backend
+uv run --locked python -m scripts.seed_demo `
+  --use-unpooled `
+  --expected-host ep-fragrant-lake-biowniys.c-5.ap-southeast-1.aws.neon.tech `
+  --expected-database dellivery `
+  --expected-tenant-prefix 5d7301f8cdb1
+```
+
+Only after the displayed target and tenant prefix match the isolated demo
+branch and the authenticated admin scope, apply the seed:
+
+```powershell
+uv run --locked python -m scripts.seed_demo `
+  --use-unpooled `
+  --expected-host ep-fragrant-lake-biowniys.c-5.ap-southeast-1.aws.neon.tech `
+  --expected-database dellivery `
+  --expected-tenant-prefix 5d7301f8cdb1 `
+  --apply
+```
+
+The apply command verifies that all 2,000 deterministic demo shipment keys
+exist afterward and prints tenant-scoped counts without printing credentials.
+The Docker image includes the same script for owner-controlled execution.
+Startup seeding is isolated to `render.competition-demo.yaml`; no migration or
+production-main write is part of this flow.
+
 ## Exact validation commands
 
 Local checks from the repository root (the external AI calls are excluded to

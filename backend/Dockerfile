@@ -12,11 +12,13 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/app ./app
+COPY backend/scripts ./scripts
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./alembic.ini
+COPY backend/start.sh ./start.sh
 COPY mock_tms ./mock_tms
 COPY evaluation /app/evaluation
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "exec uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log"]
+CMD ["sh", "start.sh"]
