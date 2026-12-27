@@ -1,4 +1,4 @@
-import { proxyToBackend } from '../../src/server/backendProxy'
+import { proxyToBackend } from '../../frontend/src/server/backendProxy'
 
 declare const process: {
   env: Record<string, string | undefined>

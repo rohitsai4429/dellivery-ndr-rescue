@@ -5,11 +5,13 @@ and Brevo Free transactional email. Mock TMS runs in-process in FastAPI and
 uses synthetic-only records. No service has been provisioned or deployed by
 this change; no production database migration was run.
 
-Vercel serves the Vite SPA and rewrites `/api`, `/api/*`, `/health`, and
-`/ready` through an Edge Function. The function reads `API_BACKEND_ORIGIN`
-server-side, requires a bare HTTPS origin, preserves request methods, bodies,
-query strings, cookies, headers, response status/headers, and surfaces
-upstream errors without falling back to another backend.
+Vercel serves the Vite SPA from `frontend/dist`. The root-level `vercel.json`
+rewrites `/api`, `/api/*`, `/health`, and `/ready` through the root
+`api/proxy/[...path].ts` Edge Function. The function reads
+`API_BACKEND_ORIGIN` server-side, requires a bare HTTPS origin, preserves
+request methods, bodies, query strings, cookies, headers, response
+status/headers, and surfaces upstream errors without falling back to another
+backend.
 
 ## Free-plan boundaries
 
@@ -164,13 +166,13 @@ failure behavior.
 ## 4. Vercel Hobby: Vite frontend and same-origin API proxy
 
 1. Import the repository into Vercel and create a Hobby project. Set the
-   project Root Directory to `frontend`. The committed `frontend/vercel.json`
-   configures framework `vite`, install command `npm ci`, build command
-   `npm run build`, and output directory `dist`.
+   project Root Directory to the repository root (leave the field blank or
+   select `.`). The root `vercel.json` installs and builds the frontend from
+   `frontend/`, serves `frontend/dist`, and configures the API proxy rewrites.
 2. In **Settings → Environment Variables**, set the following for Production:
-   - `API_BACKEND_ORIGIN` — exact HTTPS origin from the Render Free Web Service
-     dashboard, without path, query, credentials, or trailing slash. This is a
-     server-side Edge Function variable; never prefix it with `VITE_`.
+   - `API_BACKEND_ORIGIN` — `https://dellivery-ndr-rescue-ml28.onrender.com`
+     for the current Render service. This is a server-side Edge Function
+     variable; never prefix it with `VITE_` or add a path/trailing slash.
    - `VITE_COMPETITION_DEMO_MODE=true` — public build-time demo disclosure.
    - `VITE_GOOGLE_CLIENT_ID` — the public Google OAuth client ID, if Google
      sign-in is enabled. Never put an OAuth client secret, API key, or other
@@ -179,11 +181,11 @@ failure behavior.
    Preview deployments for this demo, or separately configure the preview's
    `API_BACKEND_ORIGIN`, build variables, exact `CORS_ORIGINS`, and OAuth
    origins. Do not point previews at live Dellivery.
-4. The rewrites route `/api` and `/api/*` to
-   `frontend/api/proxy/[...path].ts`; `/health` and `/ready` are mapped to the
-   corresponding FastAPI paths by that Edge Function. Other paths reach the
-   Vite SPA fallback. The proxy preserves session cookies and CORS responses
-   while validating the configured HTTPS origin.
+4. The root rewrites route `/api` and `/api/*` to
+   `api/proxy/[...path].ts`; `/health` and `/ready` map to the corresponding
+   FastAPI paths through that Edge Function. Other paths reach the Vite SPA
+   fallback. The proxy preserves session cookies and CORS responses while
+   validating the configured HTTPS origin.
 5. Keep Vercel on Hobby and do not add paid features. If the account requires
    an upgrade or paid resource, stop. Check usage limits in the Vercel
    dashboard; do not treat included quotas as an uptime guarantee.

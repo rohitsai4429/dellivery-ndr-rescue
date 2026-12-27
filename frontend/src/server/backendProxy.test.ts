@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import vercelProxy from '../../api/proxy/[...path]'
+import vercelProxy from '../../../api/proxy/[...path]'
 import { proxyToBackend } from './backendProxy'
 import { onRequest as onExactApiRequest } from '../../functions/api'
 import { onRequest as onApiRequest } from '../../functions/api/[[path]]'
@@ -166,6 +166,32 @@ describe('proxyToBackend', () => {
     expect(forwardedRequest.headers.get('x-operations-key')).toBe('tenant-key')
     await expect(forwardedRequest.json()).resolves.toEqual({ confirm: true })
   })
+
+  it.each(['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'])(
+    'routes %s /api/auth/login requests to the backend without changing method',
+    async (method) => {
+      const fetchMock = vi.mocked(fetch)
+      vi.stubEnv('API_BACKEND_ORIGIN', 'https://api.example')
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+      const hasBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+      const request = new Request(
+        'https://frontend.example/api/proxy/auth/login?source=vercel',
+        {
+          method,
+          ...(hasBody ? { body: '{"test":true}' } : {}),
+        }
+      )
+
+      const response = await vercelProxy(request)
+
+      expect(response.status).toBe(204)
+      const forwardedRequest = fetchMock.mock.calls[0][0] as Request
+      expect(forwardedRequest.url).toBe(
+        'https://api.example/api/auth/login?source=vercel'
+      )
+      expect(forwardedRequest.method).toBe(method)
+    }
+  )
 
   it.each([
     ['/api/proxy/__health', '/health'],
