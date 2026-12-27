@@ -12,15 +12,18 @@ Browser
                                                       └─ Dellivery or in-process mock TMS
 ```
 
-The selected deployment uses same-origin relative API paths. Vercel rewrites
-`/api`, `/api/*`, `/health`, and `/ready` through
-`api/proxy/[...path].ts`, configured by the repository-root `vercel.json`;
-the shared proxy requires a bare HTTPS
-`API_BACKEND_ORIGIN`, preserves session cookies and upstream response
-behavior, and fails closed on errors. The Cloudflare Pages Functions under
-`frontend/functions/` remain a separately documented alternative, not a
-dependency of the selected Vercel path. Production remains unverified until
-the Vercel project is configured with the repository root and redeployed.
+The selected deployment uses same-origin relative API paths. Vercel supports
+either the repository root (`vercel.json` plus `api/proxy/[...path].ts`) or
+`frontend` (`frontend/vercel.json` plus
+`frontend/api/proxy/[...path].ts`) as its Root Directory. Both rewrite
+`/api`, `/api/*`, `/health`, and `/ready` through thin Edge Function
+entrypoints backed by one shared proxy implementation. The proxy requires a
+bare HTTPS `API_BACKEND_ORIGIN`, preserves session cookies and upstream
+response behavior, and fails closed on errors. The Cloudflare Pages
+Functions under `frontend/functions/` remain a separately documented
+alternative, not a dependency of the selected Vercel path. Production remains
+unverified until the new configuration is deployed and the live API routes
+are verified.
 
 `TMS_PROVIDER` selects the TMS adapter. The live Render Blueprint selects the
 Dellivery adapter with mock mode disabled; the separate free competition-demo

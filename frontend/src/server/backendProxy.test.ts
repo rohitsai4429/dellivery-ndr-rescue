@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import vercelProxy from '../../../api/proxy/[...path]'
+import frontendVercelProxy from '../../api/proxy/[...path]'
 import { proxyToBackend } from './backendProxy'
 import { onRequest as onExactApiRequest } from '../../functions/api'
 import { onRequest as onApiRequest } from '../../functions/api/[[path]]'
@@ -190,6 +191,59 @@ describe('proxyToBackend', () => {
         'https://api.example/api/auth/login?source=vercel'
       )
       expect(forwardedRequest.method).toBe(method)
+    }
+  )
+
+  it.each([
+    ['POST', '/api/proxy/auth/login', '/api/auth/login'],
+    ['GET', '/api/proxy/auth/me', '/api/auth/me'],
+  ])(
+    'forwards %s %s through both Vercel project roots',
+    async (method, path, backendPath) => {
+      const fetchMock = vi.mocked(fetch)
+      vi.stubEnv('API_BACKEND_ORIGIN', 'https://api.example')
+      fetchMock.mockResolvedValue(
+        new Response('{"authenticated":false}', {
+          status: method === 'GET' ? 401 : 200,
+          headers: {
+            'content-type': 'application/json',
+            'set-cookie': 'session=next; Path=/; HttpOnly; Secure; SameSite=Lax',
+          },
+        })
+      )
+      const hasBody = method === 'POST'
+      const request = new Request(
+        `https://frontend.example${path}?source=vercel`,
+        {
+          method,
+          headers: { cookie: 'session=existing' },
+          ...(hasBody ? { body: '{"api_key":"test"}' } : {}),
+        }
+      )
+
+      const handlers = [vercelProxy, frontendVercelProxy]
+      for (const handler of handlers) {
+        const response = await handler(request.clone())
+        expect(response.status).toBe(method === 'GET' ? 401 : 200)
+        expect(response.headers.get('set-cookie')).toBe(
+          'session=next; Path=/; HttpOnly; Secure; SameSite=Lax'
+        )
+      }
+
+      expect(fetchMock).toHaveBeenCalledTimes(handlers.length)
+      for (const [forwardedRequest] of fetchMock.mock.calls) {
+        const forwarded = forwardedRequest as Request
+        expect(forwarded.url).toBe(
+          `https://api.example${backendPath}?source=vercel`
+        )
+        expect(forwarded.method).toBe(method)
+        expect(forwarded.headers.get('cookie')).toBe('session=existing')
+        if (hasBody) {
+          await expect(forwarded.clone().json()).resolves.toEqual({
+            api_key: 'test',
+          })
+        }
+      }
     }
   )
 

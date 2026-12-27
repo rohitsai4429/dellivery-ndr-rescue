@@ -165,10 +165,13 @@ failure behavior.
 
 ## 4. Vercel Hobby: Vite frontend and same-origin API proxy
 
-1. Import the repository into Vercel and create a Hobby project. Set the
-   project Root Directory to the repository root (leave the field blank or
-   select `.`). The root `vercel.json` installs and builds the frontend from
-   `frontend/`, serves `frontend/dist`, and configures the API proxy rewrites.
+1. Import the repository into Vercel and create a Hobby project. The
+   repository supports either Root Directory: `frontend` uses
+   `frontend/vercel.json` and `frontend/api/proxy/[...path].ts`; repository
+   root (`.`) uses root `vercel.json` and `api/proxy/[...path].ts`. Both
+   configurations build the same frontend and have identical API rewrites.
+   Keep the existing Root Directory if it is `frontend`; do not use a custom
+   Build Command or Output Directory that conflicts with the selected config.
 2. In **Settings → Environment Variables**, set the following for Production:
    - `API_BACKEND_ORIGIN` — `https://dellivery-ndr-rescue-ml28.onrender.com`
      for the current Render service. This is a server-side Edge Function
@@ -181,11 +184,14 @@ failure behavior.
    Preview deployments for this demo, or separately configure the preview's
    `API_BACKEND_ORIGIN`, build variables, exact `CORS_ORIGINS`, and OAuth
    origins. Do not point previews at live Dellivery.
-4. The root rewrites route `/api` and `/api/*` to
-   `api/proxy/[...path].ts`; `/health` and `/ready` map to the corresponding
-   FastAPI paths through that Edge Function. Other paths reach the Vite SPA
-   fallback. The proxy preserves session cookies and CORS responses while
-   validating the configured HTTPS origin.
+4. In either Root Directory configuration, `/api` and `/api/*` rewrites are
+   ordered before the SPA fallback and reach the corresponding Edge Function;
+   `/health` and `/ready` map to the matching FastAPI paths. Both entrypoints
+   call one shared proxy implementation, which preserves methods, bodies,
+   query strings, session cookies, and upstream response headers while
+   validating the configured HTTPS origin. After pushing a change to `main`,
+   confirm Vercel created and promoted a new Production deployment from that
+   commit before checking the live API routes.
 5. Keep Vercel on Hobby and do not add paid features. If the account requires
    an upgrade or paid resource, stop. Check usage limits in the Vercel
    dashboard; do not treat included quotas as an uptime guarantee.
