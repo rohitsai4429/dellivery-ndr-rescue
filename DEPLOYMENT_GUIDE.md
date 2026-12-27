@@ -119,6 +119,7 @@ failure behavior.
    | `ENABLE_DEMO_MODE` | `true` |
    | `ENABLE_EVAL_ENDPOINTS` | `false` |
    | `ENABLE_LIVE_LLM_IN_CHAT` | `false` |
+   | `DEMO_ADMIN_KEY` | unique high-entropy secret, at least 32 ASCII characters |
    | `OTP_EMAIL_PROVIDER` | `brevo` |
    | `BREVO_SENDER_NAME` | `Dellivery NDR Rescue AI` |
    | `SESSION_COOKIE_SECURE` | `true` |
@@ -135,8 +136,15 @@ failure behavior.
    - `CORS_ORIGINS` — JSON array with only the exact Vercel production origin
      copied from its dashboard, for example
      `["https://<actual-project>.vercel.app"]`. No wildcard.
-   - `OPERATIONS_TENANT_KEYS` — approved JSON mapping of tenant fingerprint
-     to unique high-entropy operations key.
+   - `OPERATIONS_TENANT_KEYS` — set to `{}` when the demo admin is the only
+     administrator. If ordinary tenant operators are also needed, use a JSON
+     object mapping only their non-demo fingerprints to unique high-entropy
+     operations keys; never include the seeded demo fingerprint.
+   - `DEMO_ADMIN_KEY` — a separate high-entropy secret of at least 32 ASCII
+     characters for the seeded demo tenant's admin login. Keep it in Render
+     only; do not add it to `OPERATIONS_TENANT_KEYS`, any `VITE_*` variable,
+     source control, logs, or API responses. The public demo tenant remains
+     isolated from ordinary operations-key tenants.
    - `TENANT_FINGERPRINT_KEY`, `EVALUATION_CREDENTIAL_ENCRYPTION_KEY`,
      `DEMO_TMS_API_KEY`, `OTP_HMAC_SECRET` — unique random keys from the
      approved secret manager; do not reuse any key.
@@ -147,6 +155,11 @@ failure behavior.
 5. Do not configure Dellivery credentials/base URL, SMTP settings, live LLM
    secrets, `TMS_MOCK_URL`, or any `VITE_*` value in Render. The demo only
    uses in-process synthetic Mock TMS.
+   `DEMO_ADMIN_KEY` is accepted only while `ENABLE_DEMO_MODE=true`,
+   `TMS_USE_MOCK=true`, `TMS_PROVIDER=mock`, `TMS_MOCK_IN_PROCESS=true`, and
+   `MOCK_TMS_SYNTHETIC_ONLY=true` are all active. Keep those Blueprint values
+   unchanged to prevent the demo admin session from operating against a live
+   TMS provider.
 
 ## 4. Vercel Hobby: Vite frontend and same-origin API proxy
 

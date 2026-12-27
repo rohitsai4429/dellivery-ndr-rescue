@@ -48,6 +48,8 @@ services:
         sync: false
       - key: DEMO_TMS_API_KEY
         sync: false
+      - key: DEMO_ADMIN_KEY
+        sync: false
       - key: OTP_HMAC_SECRET
         sync: false
       - key: OTP_EMAIL_PROVIDER

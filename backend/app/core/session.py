@@ -40,7 +40,11 @@ def create_session_token(
     return f"{raw}.{sig}"
 
 
-def verify_session_token(token: str | None) -> str | None:
+def verify_session_token(
+    token: str | None,
+    *,
+    demo_admin_tenant_id: str | None = None,
+) -> str | None:
     if not token or "." not in token:
         return None
     try:
@@ -54,9 +58,16 @@ def verify_session_token(token: str | None) -> str | None:
         if int(payload.get("exp", 0)) < int(time.time()):
             return None
         tenant_id = payload.get("tenant_id")
-        if payload.get("role", "operator") != "operator":
+        if not isinstance(tenant_id, str):
             return None
-        if not isinstance(tenant_id, str) or tenant_id not in settings.operations_tenant_keys:
+        role = payload.get("role", "operator")
+        if role == "operator":
+            if tenant_id not in settings.operations_tenant_keys:
+                return None
+        elif role == "demo_admin":
+            if not demo_admin_tenant_id or tenant_id != demo_admin_tenant_id:
+                return None
+        else:
             return None
         return tenant_id
     except (ValueError, TypeError, binascii.Error, json.JSONDecodeError, CredentialConfigurationError):

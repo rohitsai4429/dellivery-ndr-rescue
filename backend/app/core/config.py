@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     enable_eval_endpoints: bool = False
     enable_demo_mode: bool = True
     demo_tms_api_key: str = ""
+    demo_admin_key: SecretStr = SecretStr("")
 
     cors_origins: list[str] = [
         "http://localhost:5173",
@@ -127,6 +128,32 @@ class Settings(BaseSettings):
         if len(set(values.values())) != len(values):
             raise ValueError("Operations keys must be unique per tenant")
         return values
+
+    @model_validator(mode="after")
+    def validate_demo_admin_key(self) -> "Settings":
+        key = self.demo_admin_key.get_secret_value()
+        if not key:
+            return self
+        if len(key) < 32 or not key.isascii() or key != key.strip():
+            raise ValueError(
+                "Demo admin key must be at least 32 ASCII characters without "
+                "leading or trailing whitespace"
+            )
+        configured_credentials = {
+            self.demo_tms_api_key.strip(),
+            self.tms_api_key.strip(),
+            self.session_secret.strip(),
+            self.tenant_fingerprint_key.strip(),
+            self.evaluation_credential_encryption_key.strip(),
+            self.otp_hmac_secret.get_secret_value().strip(),
+            *(value.strip() for value in self.evaluation_credential_encryption_keys),
+            *(value.strip() for value in self.operations_tenant_keys.values()),
+        }
+        if key in configured_credentials:
+            raise ValueError(
+                "Demo admin key must be unique from other configured credentials"
+            )
+        return self
 
 
 @lru_cache

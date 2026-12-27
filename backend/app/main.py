@@ -23,8 +23,11 @@ from fastapi import (
     Request,
     Response,
 )
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import asc, desc, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -124,6 +127,24 @@ app = FastAPI(
     description="AI-powered multilingual delivery recovery platform",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def redact_login_validation_inputs(
+    request: Request,
+    exc: RequestValidationError,
+):
+    if request.url.path != "/api/auth/login":
+        return await request_validation_exception_handler(request, exc)
+    errors = [
+        {key: value for key, value in error.items() if key != "input"}
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(errors)},
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -270,15 +291,56 @@ def require_demo() -> None:
         raise HTTPException(status_code=404, detail="Demo tenant is not isolated")
 
 
+def _demo_admin_auth_enabled() -> bool:
+    is_production = settings.app_env.strip().lower() in {"prod", "production"}
+    return (
+        settings.enable_demo_mode
+        and settings.tms_use_mock
+        and configured_tms_provider() == "mock"
+        and settings.tms_mock_in_process
+        and settings.mock_tms_synthetic_only
+        and (not is_production or settings.allow_production_mock_tms)
+    )
+
+
+def _demo_admin_tenant_id() -> str | None:
+    if not _demo_admin_auth_enabled():
+        return None
+    demo_key = (settings.demo_tms_api_key or settings.tms_api_key).strip()
+    if not demo_key:
+        return None
+    try:
+        return tenant_fingerprint(demo_key)
+    except CredentialConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Demo admin authentication is unavailable",
+        ) from exc
+
+
+def _verify_admin_session(token: str | None) -> str | None:
+    tenant_id = verify_session_token(token)
+    if tenant_id:
+        return tenant_id
+    demo_tenant_id = _demo_admin_tenant_id()
+    if not demo_tenant_id:
+        return None
+    return verify_session_token(token, demo_admin_tenant_id=demo_tenant_id)
+
+
 def _match_operations_key(raw_key: str) -> str | None:
     if not settings.operations_tenant_keys or not raw_key:
         return None
+    raw_key_bytes = raw_key.encode("utf-8")
     matched = [
         tenant_id
         for tenant_id, configured_key in settings.operations_tenant_keys.items()
-        if secrets.compare_digest(raw_key, configured_key)
+        if secrets.compare_digest(raw_key_bytes, configured_key.encode("ascii"))
     ]
-    return matched[0] if len(matched) == 1 else None
+    if len(matched) != 1:
+        return None
+    demo_tenant_id = _demo_admin_tenant_id()
+    return None if matched[0] == demo_tenant_id else matched[0]
 
 
 def require_operations(
@@ -290,7 +352,7 @@ def require_operations(
         if tenant_id:
             return tenant_id
         raise HTTPException(status_code=401, detail="Unauthorized")
-    tenant_id = verify_session_token(session_cookie)
+    tenant_id = _verify_admin_session(session_cookie)
     if tenant_id:
         return tenant_id
     raise HTTPException(status_code=401, detail="Unauthorized")
@@ -1192,15 +1254,22 @@ async def auth_login(
             detail="Too many login attempts. Please try again later.",
             headers={"Retry-After": str(retry_after)},
         )
-    tenant_id = _match_operations_key(request.api_key.strip())
+    demo_admin_key = settings.demo_admin_key.get_secret_value()
+    demo_admin_match = bool(demo_admin_key) and secrets.compare_digest(
+        request.api_key.encode("utf-8"),
+        demo_admin_key.encode("utf-8"),
+    )
+    demo_tenant_id = _demo_admin_tenant_id() if demo_admin_match else None
+    role = "demo_admin" if demo_tenant_id else "operator"
+    tenant_id = demo_tenant_id or _match_operations_key(request.api_key.strip())
     if not tenant_id:
         await login_rate_limiter.record_failure(db, rate_key)
         await db.commit()
-        raise HTTPException(status_code=401, detail="Invalid operations key")
+        raise HTTPException(status_code=401, detail="Invalid admin credential")
     await login_rate_limiter.clear(db, rate_key)
     await db.commit()
     try:
-        token = create_session_token(tenant_id)
+        token = create_session_token(tenant_id, role=role)
     except CredentialConfigurationError as exc:
         raise HTTPException(
             status_code=503, detail="Session authentication is not configured"
@@ -1473,7 +1542,7 @@ async def auth_me(
     tenant_id = (
         _match_operations_key(x_operations_key)
         if x_operations_key
-        else verify_session_token(session_cookie)
+        else _verify_admin_session(session_cookie)
     )
     if not tenant_id:
         raise HTTPException(status_code=401, detail="Not authenticated")

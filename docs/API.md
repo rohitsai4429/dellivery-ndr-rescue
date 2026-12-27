@@ -53,6 +53,12 @@ Require `X-Operations-Key` matching one unique credential in
 operations query and resource lookup; a tenant cannot access another tenant's
 shipments, conversations, brands, or actions.
 
+On the synthetic demo deployment, `POST /api/auth/login` also accepts the
+server-only `DEMO_ADMIN_KEY`. It creates a signed session scoped to the seeded
+demo tenant only while in-process synthetic Mock TMS is active. Keep the demo
+fingerprint out of `OPERATIONS_TENANT_KEYS`; normal operations credentials
+remain scoped to their configured non-demo tenant.
+
 - `GET /api/operations/shipments`
 - `POST /api/operations/tms/provision`
 - `GET /api/operations/conversations/{id}`

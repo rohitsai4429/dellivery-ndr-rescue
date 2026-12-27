@@ -39,3 +39,24 @@ def test_public_demo_is_blocked_when_official_tms_is_selected(monkeypatch):
         require_demo()
 
     assert exc_info.value.status_code == 404
+
+
+def test_public_demo_remains_available_for_a_separate_demo_admin(monkeypatch):
+    demo_key = "isolated-demo-test-key"
+    monkeypatch.setattr(
+        settings,
+        "evaluation_credential_encryption_key",
+        Fernet.generate_key().decode("ascii"),
+    )
+    monkeypatch.setattr(settings, "evaluation_credential_encryption_keys", [])
+    monkeypatch.setattr(settings, "tenant_fingerprint_key", "fingerprint-key-" * 3)
+    monkeypatch.setattr(settings, "enable_demo_mode", True)
+    monkeypatch.setattr(settings, "tms_use_mock", True)
+    monkeypatch.setattr(settings, "demo_tms_api_key", demo_key)
+    monkeypatch.setattr(
+        settings,
+        "operations_tenant_keys",
+        {tenant_fingerprint("other-tenant-api-key"): "operations-test-key"},
+    )
+
+    require_demo()

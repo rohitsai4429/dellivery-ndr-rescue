@@ -28,7 +28,7 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
     e.preventDefault()
     setError(null)
     if (!apiKey.trim()) {
-      setError('Please enter your tenant operations key.')
+      setError('Please enter your operations or demo admin key.')
       return
     }
     setSubmitting(true)
@@ -38,6 +38,7 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed')
     } finally {
+      setApiKey('')
       setSubmitting(false)
     }
   }
@@ -64,14 +65,14 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
               htmlFor="ops-key-input"
               className="block text-xs font-medium text-slate-700 mb-1.5"
             >
-              Tenant Operations Key
+              Operations or Demo Admin Key
             </label>
             <input
               id="ops-key-input"
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Paste your tenant operations key"
+              placeholder="Enter your operations or demo admin key"
               autoComplete="off"
               className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
             />

@@ -16,9 +16,10 @@
 - Every `/api/operations/*` endpoint requires authentication via `X-Operations-Key` or signed `HttpOnly`, `SameSite=Lax` session cookie (`POST /api/auth/login`).
 - No operations keys or TMS keys are embedded in frontend build variables (`VITE_*`) or browser JavaScript.
 - Every operations query joins and filters by `tenant_id`. Cross-tenant resource IDs return `404`.
+- `DEMO_ADMIN_KEY` is compared server-side and can issue only a signed `demo_admin` session for the seeded demo tenant while demo mode, in-process mock TMS, and synthetic-only mode are active. It is distinct from `OPERATIONS_TENANT_KEYS` and TMS credentials.
 - Customer sessions are separately signed HttpOnly cookies. Customer shipment and conversation routes filter by both authenticated `customer_id` and tenant; cross-customer IDs return `404`. Ambiguous duplicate customer emails fail closed.
 - Customer passwords use salted PBKDF2-SHA256 and legacy demo hashes are upgraded on successful login. Synthetic demo credentials are public fixtures, not production user credentials.
-- Anonymous demo endpoints are allowed only in mock mode and are disabled if the demo key resolves to any configured operations tenant.
+- Anonymous demo endpoints are allowed only in mock mode and are disabled if the demo key resolves to any configured operations tenant. Demo-admin sessions do not add the demo fingerprint to `OPERATIONS_TENANT_KEYS`; session verification binds their tenant ID to the current demo credential and safe mock configuration.
 - `mock_tms` isolates shipment mutations and idempotency records per SHA-256 hash of `X-API-Key`.
 - `TMSClient` fails closed when given an explicitly empty key (never falls back to global `TMS_API_KEY`).
 
