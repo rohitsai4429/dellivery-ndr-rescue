@@ -6,12 +6,20 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     {
+      "source": "/api",
+      "destination": "https://dellivery-ndr-rescue-ml28.onrender.com/api"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://dellivery-ndr-rescue-ml28.onrender.com/api/:path*"
+    },
+    {
       "source": "/health",
-      "destination": "/api/__health"
+      "destination": "https://dellivery-ndr-rescue-ml28.onrender.com/health"
     },
     {
       "source": "/ready",
-      "destination": "/api/__ready"
+      "destination": "https://dellivery-ndr-rescue-ml28.onrender.com/ready"
     },
     {
       "source": "/(.*)",
